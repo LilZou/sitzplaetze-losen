@@ -54,7 +54,9 @@ ul{padding-left:20px;margin:6px 0}
 .tafel{background:var(--tafel);color:var(--kreide);border-radius:6px;text-align:center;padding:8px;width:min(60%,520px);margin:0 auto}
 .gitter{display:grid;gap:8px}
 .platz{container-type:inline-size;min-width:0;min-height:58px;padding:0;border-radius:8px;border:1px solid var(--linie);border-bottom:4px solid #a9bbb5;background:var(--flaeche);display:grid;place-items:center;text-align:center;overflow:hidden}
-.platz span{font-weight:600;line-height:1.1;font-size:clamp(9px,calc(150cqi / var(--l)),min(24cqi,28px))}
+/* --k: Breite der Klasse (längstes Wort aller Namen) in em, --w: Breite dieses Namens.
+   Alle Namen sind gleich groß; nur ein ungewöhnlich langer wird für sich allein kleiner. */
+.platz span{font-weight:600;line-height:1.1;font-size:clamp(9px,min(24cqi,90cqi / var(--w),max(90cqi / var(--k),15cqi)),28px)}
 .platz.frei{background:transparent;border-style:dashed}
 .platz.gewaehlt,.chip.gewaehlt{background:var(--gelb);border-color:var(--tinte)}
 .platz.zu span{color:var(--leise)}
@@ -69,6 +71,11 @@ ul{padding-left:20px;margin:6px 0}
 .liste li>:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
 .liste label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--tafel)}
+
+/* Als App im Vollbild (Webclip, Home-Bildschirm) liegt oben die Zeile mit Uhrzeit und Akku samt weichem
+   Übergang über der Seite: etwa 5 mm mehr Abstand (26 px auf dem iPad) */
+.vollbild header{padding-top:calc(12px + max(26px,env(safe-area-inset-top)))}
+.vollbild #buehne{padding-top:calc(14px + max(26px,env(safe-area-inset-top)))}
 
 /* Aufdecken */
 #buehne{position:fixed;inset:0;z-index:5;background:var(--tafel-tief);color:var(--kreide);padding:max(14px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;overflow:auto}
@@ -437,8 +444,13 @@ function gitter(raum, inhalt, editor = false) {
   if (D.gedreht && !editor) { zellen.reverse(); breiten.reverse(); }
   return `<div class="gitter" style="grid-template-columns:${breiten.join(" ")}">${zellen.join("")}</div>`;
 }
-const laenge = t => Math.max(4, ...t.split(/[\s-]+/).map(w => w.length + 1));
-const schild = t => `<span style="--l:${laenge(t)}">${esc(t)}</span>`;
+const stift = document.createElement("canvas").getContext("2d");
+function breite(t) { // längstes Wort in em; umbrochen wird an Leerzeichen und nach Bindestrichen
+  stift.font = `600 100px ${getComputedStyle(document.body).fontFamily}`;
+  return Math.max(1, ...(t.match(/[^\s-]+-?/g) ?? []).map(w => stift.measureText(w).width / 100));
+}
+const klassenBreite = namen => Math.max(1, ...[...namen.values()].map(breite));
+const schild = (t, k = 1) => `<span style="--w:${breite(t).toFixed(2)};--k:${k.toFixed(2)}">${esc(t)}</span>`;
 const raumHtml = (g, tafel = "Tafel") => `<div class="raum ${D.gedreht ? "gedreht" : ""}"><div class="tafel" aria-live="polite">${esc(tafel)}</div>${g}</div>`;
 
 function zeichne() {
@@ -459,12 +471,12 @@ function planSeite(k) {
   if (!a) return `<div class="kasten"><h2>Noch keine Sitzordnung für ${esc(k.name)}</h2>
     <p>Beim ersten Losen gilt als bisherige Sitzordnung: alphabetisch nach Nachnamen, beginnend vorne rechts (von der Lehrkraft aus gesehen). Sitzt die Klasse anders, passe das vorher an.</p>
     <div class="zeile">${raumWahl}<button class="haupt" data-akt="losen">Losen</button><button data-akt="alphabet">Alphabetische Ordnung anpassen</button><button data-akt="eintragen">Leer beginnen</button></div></div>`;
-  const { plan, vorher, entwurf } = a, namen = kurznamen(k.schueler), name = id => namen.get(id) ?? "?";
+  const { plan, vorher, entwurf } = a, namen = kurznamen(k.schueler), name = id => namen.get(id) ?? "?", kb = klassenBreite(namen);
   const zu = entwurf && plan.offen < plan.folge.length, verdeckt = new Set(zu ? plan.folge.slice(plan.offen) : []);
   const g = gitter(plan.raum, i => {
     const id = plan.sitze[i];
     if (verdeckt.has(i)) return `<div class="platz zu">${schild("?")}</div>`;
-    return `<button class="platz ${id ? "" : "frei"} ${wahl === "p" + i ? "gewaehlt" : ""}" data-akt="platz" data-w="p${i}" ${zu ? "disabled" : ""} aria-label="${id ? esc(name(id)) : "freier Platz"}">${id ? schild(name(id)) : ""}</button>`;
+    return `<button class="platz ${id ? "" : "frei"} ${wahl === "p" + i ? "gewaehlt" : ""}" data-akt="platz" data-w="p${i}" ${zu ? "disabled" : ""} aria-label="${id ? esc(name(id)) : "freier Platz"}">${id ? schild(name(id), kb) : ""}</button>`;
   });
   const ohne = zu ? [] : k.schueler.filter(s => !plan.sitze.includes(s.id));
   const fehl = verletzungen({ ...plan, schueler: k.schueler, regeln: k.regeln, vorher }, name);
@@ -654,12 +666,12 @@ function schliesseBuehne() {
   speichere(); zeichne();
 }
 function zeichneBuehne(text, neu = -1) {
-  const k = K(), e = k.entwurf, namen = kurznamen(k.schueler), zu = new Set(e.folge.slice(e.offen)), dran = B.laeuft ? e.folge[e.offen] : -1;
+  const k = K(), e = k.entwurf, namen = kurznamen(k.schueler), kb = klassenBreite(namen), zu = new Set(e.folge.slice(e.offen)), dran = B.laeuft ? e.folge[e.offen] : -1;
   const fertig = !zu.size;
   $("#buehne").innerHTML = raumHtml(gitter(e.raum, i => {
     const id = e.sitze[i];
     if (!id) return `<div class="platz frei"></div>`;
-    return zu.has(i) ? `<div class="platz zu ${i === dran ? "dran" : ""}">${schild("?")}</div>` : `<div class="platz ${i === neu ? "neu dran" : ""}">${schild(namen.get(id))}</div>`;
+    return zu.has(i) ? `<div class="platz zu ${i === dran ? "dran" : ""}">${schild("?")}</div>` : `<div class="platz ${i === neu ? "neu dran" : ""}">${schild(namen.get(id), kb)}</div>`;
   }), text) + `<div class="zeile">${fertig ? "" : `<button class="haupt" data-b="weiter">Nächster Platz</button><button data-b="auto">${B.auto ? "Anhalten" : "Automatisch"}</button><button data-b="alles">Alle aufdecken</button>`}<button data-b="zu" class="${fertig ? "haupt" : ""}">${fertig ? "Fertig" : "Schließen"}</button></div>`;
 }
 function starte() {
@@ -693,6 +705,7 @@ document.addEventListener("keydown", e => {
   if ((e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") && !e.repeat) { e.preventDefault(); weiter(); }
 });
 
+if (navigator.standalone || matchMedia("(display-mode:standalone)").matches) document.documentElement.classList.add("vollbild");
 speichere(); zeichne();
 // Über eine Webadresse geöffnet: Seite für den Start ohne Netz merken (als einzelne Datei unnötig)
 if (location.protocol === "https:" || location.hostname === "localhost") navigator.serviceWorker?.register("sw.js").catch(() => {});
