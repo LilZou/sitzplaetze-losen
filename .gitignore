@@ -11,3 +11,4 @@ Sitzplaetze_*.json
 *.heic
 *.HEIC
 *.PNG
+!/icon.png

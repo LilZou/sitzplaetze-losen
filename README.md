@@ -8,7 +8,7 @@ Alles steckt in einer Datei, `sitzplaetze.html`. Klassen, Namen und Sitzordnunge
 - **iPad:** die Adresse in Safari öffnen, dann Teilen → „Zum Home-Bildschirm“
 - **Tests:** `node --test tests/*.mjs`
 
-`sw.js` und `index.html` werden nur für die Webadresse gebraucht.
+`sw.js`, `index.html` und die Logos (`icon.svg`, daraus erzeugt `icon.png`) werden nur für die Webadresse gebraucht.
 
 ## Lizenz
 

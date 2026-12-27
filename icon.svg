@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#1c4a3e"/>
+  <g transform="translate(0 12)">
+  <!-- Tafel vorne, sechs Plätze, einer wird gerade verlost -->
+  <rect x="232" y="176" width="560" height="64" rx="32" fill="#f6f4ea"/>
+  <g fill="#f6f4ea">
+    <rect x="152" y="344" width="208" height="208" rx="44"/>
+    <rect x="664" y="344" width="208" height="208" rx="44"/>
+    <rect x="152" y="616" width="208" height="208" rx="44"/>
+    <rect x="408" y="616" width="208" height="208" rx="44"/>
+    <rect x="664" y="616" width="208" height="208" rx="44"/>
+  </g>
+  <rect x="384" y="320" width="256" height="256" rx="54" fill="#f5c83b"/>
+  <g transform="translate(512 448) scale(.82) translate(-512 -460)">
+    <path d="M460 412 a52 52 0 1 1 82 42 c-20 14 -30 24 -30 46" fill="none" stroke="#17302a" stroke-width="30" stroke-linecap="round"/>
+    <circle cx="512" cy="542" r="19" fill="#17302a"/>
+  </g>
+  </g>
+</svg>
