@@ -486,7 +486,7 @@ function planSeite(k) {
     : entwurf ? `<button class="haupt" data-akt="uebernehmen">Übernehmen</button><button data-akt="losen">Neu losen</button><button class="still" data-akt="verwerfen">Verwerfen</button>`
     : `<button class="haupt" data-akt="losen">Neue Plätze losen</button>${raumWahl}<button data-akt="eintragen">Sitzordnung eintragen</button>`;
   return `<div class="zeile nichtdrucken">${knoepfe}</div>
-  <div class="kasten"><div class="zeile"><h2 style="margin:0;flex:1">${esc(k.name)}: ${entwurf ? "Neue Auslosung" : plan.start ? "Ausgangsordnung" : "Sitzordnung vom " + datum(plan.datum)}</h2>
+  <div class="kasten"><div class="zeile"><h2 style="margin:0;flex:1">${esc(planTitel(k, a))}</h2>
     ${k.plaene.length + (k.entwurf ? 1 : 0) > 1 ? `<select class="nichtdrucken" data-ein="zeige" aria-label="Sitzordnung auswählen">${k.entwurf ? `<option value="" ${entwurf ? "selected" : ""}>Neue Auslosung</option>` : ""}${
       k.plaene.map((p, i) => `<option value="${i}" ${a.i === i ? "selected" : ""}>Nr. ${i + 1}, ${p.start ? "Ausgangsordnung" : datum(p.datum)}</option>`).reverse().join("")}</select>` : ""}</div>
   ${raumHtml(g)}
@@ -531,6 +531,61 @@ const datenSeite = () => `<div class="kasten"><h2>Sicherung</h2>
   <p>Die Datei enthält alle Namen und Einstellungen deiner Klassen. Bewahre sie nur dort auf, wo Schülerdaten liegen dürfen.</p>
   <div class="zeile"><button class="haupt" data-akt="sichern">Sicherung speichern</button><button data-akt="laden">Sicherung laden</button></div></div>
   <p class="leise">© 2026 Patrick Hetzel. Freie Software unter der <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL</a>, Version 3 oder neuer, ohne jede Gewährleistung. <a href="https://github.com/LilZou/sitzplaetze-losen" target="_blank" rel="noopener">Quellcode</a></p>`;
+
+/* ---------- Dateien ausgeben ---------- */
+async function gibDatei(f) { // auf Tablets über das Teilen-Menü, sonst als Download
+  if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [f] })) {
+    try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+const planTitel = (k, { plan, entwurf }) => `${k.name}: ${entwurf ? "Neue Auslosung" : plan.start ? "Ausgangsordnung" : "Sitzordnung vom " + datum(plan.datum)}`;
+
+function planBild(k, a) { // A4 quer mit 200 dpi, Anordnung wie auf dem Bildschirm
+  const { raum, sitze } = a.plan, { reihen, spalten, plaetze } = raum, namen = kurznamen(k.schueler), kb = klassenBreite(namen);
+  const c = document.createElement("canvas"), W = c.width = 2339, H = c.height = 1654, x = c.getContext("2d"), rand = 120, fuge = 18;
+  const schrift = (px, dick = 600) => { x.font = `${dick} ${px}px ${getComputedStyle(document.body).fontFamily}`; };
+  x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
+  x.fillStyle = "#000"; x.strokeStyle = "#000"; x.textBaseline = "middle";
+  schrift(54); x.fillText(planTitel(k, a), rand, rand + 27, W - 2 * rand);
+  const oben = rand + 110, unten = H - rand, tafelH = 90, b = 900, tafelY = D.gedreht ? unten - tafelH : oben;
+  x.lineWidth = 3; x.strokeRect((W - b) / 2, tafelY, b, tafelH);
+  x.textAlign = "center"; schrift(42, 400); x.fillText("Tafel", W / 2, tafelY + tafelH / 2);
+  const y0 = D.gedreht ? oben : oben + tafelH + 50, platzH = Math.min(230, (unten - oben - tafelH - 50 - (reihen - 1) * fuge) / reihen);
+  const anteil = Array.from({ length: spalten }, (_, s) => plaetze.some((p, i) => p && i % spalten === s) ? 1 : .4);
+  const eins = (W - 2 * rand - (spalten - 1) * fuge) / anteil.reduce((m, n) => m + n, 0);
+  const links = anteil.map((_, s) => rand + anteil.slice(0, s).reduce((m, n) => m + n, 0) * eins + s * fuge);
+  plaetze.forEach((p, i) => {
+    if (!p) return;
+    let r = Math.floor(i / spalten), px = links[i % spalten];
+    if (D.gedreht) { r = reihen - 1 - r; px = W - px - eins; }
+    const py = y0 + r * (platzH + fuge), t = sitze[i] ? namen.get(sitze[i]) ?? "?" : "";
+    x.strokeStyle = t ? "#000" : "#999"; x.setLineDash(t ? [] : [12, 10]); x.strokeRect(px, py, eins, platzH); x.setLineDash([]);
+    if (!t) return;
+    const gr = Math.min(72, platzH * .4, .9 * eins / breite(t), Math.max(.9 * eins / kb, .15 * eins));
+    schrift(gr); x.fillStyle = "#000";
+    const zeilen = [""]; // Umbruch wie auf dem Bildschirm: an Leerzeichen und nach Bindestrichen
+    for (const w of t.match(/\s*[^\s-]*-?/g).filter(Boolean)) {
+      if (zeilen.at(-1) && x.measureText(zeilen.at(-1) + w).width > .92 * eins) zeilen.push(w.trim()); else zeilen[zeilen.length - 1] += w;
+    }
+    zeilen.forEach((z, n) => x.fillText(z, px + eins / 2, py + platzH / 2 + (n - (zeilen.length - 1) / 2) * gr * 1.1, .96 * eins));
+  });
+  return c;
+}
+
+function planPdf() { // kleinste gültige PDF-Datei: eine Seite A4 quer mit dem Plan als Bild
+  const k = K(), a = aktuell(), c = planBild(k, a), jpg = atob(c.toDataURL("image/jpeg", .92).split(",")[1]);
+  const seite = "q 841.89 0 0 595.28 0 0 cm /B Do Q";
+  const teile = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 841.89 595.28]/Resources<</XObject<</B 5 0 R>>>>/Contents 4 0 R>>",
+    `<</Length ${seite.length}>>stream\n${seite}\nendstream`,
+    `<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>stream\n${jpg}\nendstream`];
+  let t = "%PDF-1.4\n"; const orte = teile.map((x, i) => { const o = t.length; t += `${i + 1} 0 obj\n${x}\nendobj\n`; return o; }), xref = t.length;
+  t += `xref\n0 6\n0000000000 65535 f \n${orte.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
+  const name = `Sitzplan_${k.name}_${new Date(a.plan.datum).toLocaleDateString("sv-SE")}.pdf`.replace(/[\\/:*?"<>|\s]+/g, "-");
+  return new File([Uint8Array.from(t, z => z.charCodeAt(0))], name, { type: "application/pdf" });
+}
 
 /* ---------- Aktionen ---------- */
 function dateiWaehlen(accept) {
@@ -605,7 +660,13 @@ const A = {
     else { const [p, x] = v[0] === "p" ? [v, w] : [w, v]; s[+p.slice(1)] = x.slice(1); }
   },
   drehen() { D.gedreht = !D.gedreht; },
-  drucken() { window.print(); },
+  async drucken() {
+    // iPad: Im Vollbild (Webclip) und in Viewer-Apps öffnet window.print() nichts. Dann den Plan als PDF
+    // an das Teilen-Menü geben, dort gibt es "Drucken".
+    const apple = navigator.maxTouchPoints > 1 && /Mac|iPad|iPhone/.test(navigator.userAgent);
+    if (apple && (navigator.standalone || !/Safari\//.test(navigator.userAgent))) await gibDatei(planPdf());
+    else window.print();
+  },
   buehne() { oeffneBuehne(); },
 
   feld(i) { const r = ER(); r.plaetze[+i] = !r.plaetze[+i]; },
@@ -623,11 +684,7 @@ const A = {
   async raumWeg() { const r = ER(); if (await sicher(`${r.name} löschen?`, "Gespeicherte Sitzordnungen aus diesem Raum bleiben erhalten.", "Löschen")) { D.raeume = D.raeume.filter(x => x !== r); raumId = null; } },
 
   async sichern() {
-    const name = `Sitzplaetze_${new Date().toLocaleDateString("sv-SE")}.json`, f = new File([JSON.stringify(D)], name, { type: "application/json" });
-    if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [f] })) {
-      try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; }
-    }
-    const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    await gibDatei(new File([JSON.stringify(D)], `Sitzplaetze_${new Date().toLocaleDateString("sv-SE")}.json`, { type: "application/json" }));
   },
   async laden() {
     const f = await dateiWaehlen(".json,application/json"); if (!f) return;
