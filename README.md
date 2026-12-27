@@ -9,3 +9,7 @@ Alles steckt in einer Datei, `sitzplaetze.html`. Klassen, Namen und Sitzordnunge
 - **Tests:** `node --test tests/*.mjs`
 
 `sw.js` und `index.html` werden nur für die Webadresse gebraucht.
+
+## Lizenz
+
+© 2026 Patrick Hetzel. Freie Software unter der GNU General Public License, Version 3 oder neuer (siehe `LICENSE`). Jeder darf das Programm nutzen, weitergeben und verändern. Wer es weitergibt, auch verändert, muss den Quellcode unter derselben Lizenz mitgeben und den Urheber nennen.

@@ -1,4 +1,8 @@
 <!DOCTYPE html>
+<!-- Sitzplätze losen, © 2026 Patrick Hetzel
+     Freie Software unter der GNU General Public License, Version 3 oder neuer, ohne jede Gewährleistung.
+     SPDX-License-Identifier: GPL-3.0-or-later · https://www.gnu.org/licenses/gpl-3.0.html
+     Quellcode: https://github.com/LilZou/sitzplaetze-losen -->
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -511,7 +515,8 @@ function raumSeite() {
 const datenSeite = () => `<div class="kasten"><h2>Sicherung</h2>
   <p>Alle Klassen, Räume und Sitzordnungen liegen nur auf diesem Gerät. Der Browser kann sie löschen, zum Beispiel beim Leeren der Websitedaten. Lege deshalb nach dem Losen eine Sicherung an.</p>
   <p>Die Datei enthält alle Namen und Einstellungen deiner Klassen. Bewahre sie nur dort auf, wo Schülerdaten liegen dürfen.</p>
-  <div class="zeile"><button class="haupt" data-akt="sichern">Sicherung speichern</button><button data-akt="laden">Sicherung laden</button></div></div>`;
+  <div class="zeile"><button class="haupt" data-akt="sichern">Sicherung speichern</button><button data-akt="laden">Sicherung laden</button></div></div>
+  <p class="leise">© 2026 Patrick Hetzel. Freie Software unter der <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL</a>, Version 3 oder neuer, ohne jede Gewährleistung. <a href="https://github.com/LilZou/sitzplaetze-losen" target="_blank" rel="noopener">Quellcode</a></p>`;
 
 /* ---------- Aktionen ---------- */
 function dateiWaehlen(accept) {
