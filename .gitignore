@@ -1,0 +1,5 @@
+# Gespeicherte Klassen und Schülerlisten: können echte Namen enthalten und gehören nicht ins Repository
+Sitzplaetze_*.json
+*.xlsx
+*.xls
+*.csv

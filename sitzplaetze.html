@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sitzplätze">
+<title>Sitzplätze losen</title>
+<style>
+:root{
+  color-scheme:light;
+  --grund:#e9eeec; --flaeche:#fff; --tinte:#17302a; --leise:#566b65; --linie:#c5d1cd;
+  --tafel:#1c4a3e; --tafel-tief:#12332b; --kreide:#f6f4ea; --gelb:#f5c83b; --rot:#a8321f;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--grund);color:var(--tinte);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,input:not([type=checkbox]){min-height:44px}
+button{border:1px solid var(--linie);background:var(--flaeche);border-radius:8px;padding:0 16px;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--tafel)}
+button.haupt{background:var(--tafel);border-color:var(--tafel);color:#fff;font-weight:600}
+button.still{border-color:transparent;background:none;color:var(--leise)}
+button.still:hover{color:var(--rot)}
+:focus-visible{outline:3px solid var(--gelb);outline-offset:2px}
+select,input,textarea{border:1px solid var(--linie);border-radius:8px;background:var(--flaeche);padding:0 12px;max-width:100%}
+textarea{width:100%;padding:10px 12px;resize:vertical}
+header{background:var(--flaeche);border-bottom:1px solid var(--linie);padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}
+h1{font-size:18px;margin:0}
+h2{font-size:18px;margin:0 0 12px}
+nav{display:flex;gap:4px;margin-left:auto}
+nav button{border-color:transparent;background:none}
+nav button[aria-current=page]{background:var(--grund);font-weight:600}
+main{max-width:1180px;margin:0 auto;padding:20px}
+.zeile{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+main .zeile+*{margin-top:16px}
+.kasten{background:var(--flaeche);border:1px solid var(--linie);border-radius:12px;padding:18px;margin-bottom:16px}
+.spalten{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;align-items:start}
+.leise{color:var(--leise)}
+p{margin:0 0 12px;max-width:68ch}
+.fehler{color:var(--rot)}
+#warnung{background:var(--gelb);padding:10px 20px}
+#warnung:empty{display:none}
+details{margin:12px 0}
+summary{cursor:pointer;min-height:32px}
+ul{padding-left:20px;margin:6px 0}
+
+/* Raum */
+.raum{display:flex;flex-direction:column;gap:18px}
+.raum.gedreht .tafel{order:2}
+.tafel{background:var(--tafel);color:var(--kreide);border-radius:6px;text-align:center;padding:8px;width:min(60%,520px);margin:0 auto}
+.gitter{display:grid;gap:8px}
+.platz{container-type:inline-size;min-width:0;min-height:58px;padding:0;border-radius:8px;border:1px solid var(--linie);border-bottom:4px solid #a9bbb5;background:var(--flaeche);display:grid;place-items:center;text-align:center;overflow:hidden}
+.platz span{font-weight:600;line-height:1.1;font-size:clamp(9px,calc(150cqi / var(--l)),min(24cqi,28px))}
+.platz.frei{background:transparent;border-style:dashed}
+.platz.gewaehlt,.chip.gewaehlt{background:var(--gelb);border-color:var(--tinte)}
+.platz.zu span{color:var(--leise)}
+.luecke{min-height:14px}
+.editor .luecke{min-height:58px;border:1px dashed var(--linie);background:none;border-radius:8px;padding:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.chip{border-radius:22px}
+
+.liste{list-style:none;padding:0;margin:0}
+.zeile+.liste{margin-top:14px}
+.liste li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--linie);min-height:48px}
+.liste li>:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.liste label{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--tafel)}
+
+/* Aufdecken */
+#buehne{position:fixed;inset:0;z-index:5;background:var(--tafel-tief);color:var(--kreide);padding:max(14px,env(safe-area-inset-top)) 20px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px;overflow:auto}
+#buehne[hidden]{display:none}
+#buehne .raum{flex:1;min-height:0}
+#buehne .gitter{flex:1;grid-auto-rows:minmax(44px,1fr)}
+#buehne .tafel{width:min(100%,900px);min-height:96px;display:grid;place-items:center;font-size:clamp(28px,6vw,60px);font-weight:700;line-height:1.1;border:3px solid #3c6d5f}
+#buehne .platz{color:var(--tinte);min-height:0;cursor:default}
+#buehne .platz.zu{background:#214f43;border-color:#3c6d5f}
+#buehne .platz.zu span{color:#8db3a7}
+#buehne .platz.frei{border-color:#3c6d5f}
+#buehne .platz.dran{background:var(--gelb);border-color:var(--gelb)}
+#buehne .platz.dran span{color:var(--tinte)}
+#buehne .platz.neu{animation:umdrehen .45s ease-out}
+#buehne .luecke{min-height:0}
+#buehne .zeile{justify-content:center;margin:0}
+#buehne button:not(.platz){background:transparent;color:var(--kreide);border-color:#5d897c}
+#buehne button.haupt{background:var(--gelb);color:var(--tinte);border-color:var(--gelb)}
+@keyframes umdrehen{from{transform:rotateY(90deg)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){#buehne .platz.neu{animation:none}}
+
+dialog{border:0;border-radius:14px;padding:22px;width:min(92vw,460px);color:var(--tinte)}
+dialog::backdrop{background:rgb(18 51 43/.55)}
+dialog label{display:block;margin-bottom:14px}
+dialog input,dialog select{display:block;width:100%;margin-top:4px}
+dialog .zeile{justify-content:flex-end}
+@media (max-width:640px){main{padding:12px}nav{margin:0;width:100%}nav button{flex:1;padding:0 6px}.gitter{gap:4px}}
+@media print{
+  header,.nichtdrucken,#warnung,.chips{display:none!important}
+  body{background:#fff}main{padding:0;max-width:none}.kasten{border:0;padding:0}
+  .tafel{background:none;color:#000;border:1px solid #000}
+  @page{size:landscape}
+}
+</style>
+</head>
+<body>
+<div id="warnung" role="status"></div>
+<header>
+  <h1>Sitzplätze losen</h1>
+  <div class="zeile" id="klassenwahl"></div>
+  <nav id="reiter"></nav>
+</header>
+<main id="inhalt"></main>
+<section id="buehne" hidden aria-label="Plätze aufdecken"></section>
+<dialog id="dialog"></dialog>
+
+<script id="kern">
+"use strict";
+/* ---------- Kern: ohne Oberfläche, wird auch von tests/kern.test.mjs geladen ---------- */
+
+/* Raum: {reihen, spalten, plaetze:[true/false …]}; Reihe 0 ist vorne an der Tafel.
+   Sitze: Array gleicher Länge mit Schüler-ID oder null. */
+const paar = (a, b) => a < b ? a + "|" + b : b + "|" + a;
+
+function nachbarPaare(raum, sitze) {
+  const paare = [];
+  for (let i = 0; i < sitze.length - 1; i++)
+    if ((i + 1) % raum.spalten && sitze[i] && sitze[i + 1]) paare.push([sitze[i], sitze[i + 1]]);
+  return paare;
+}
+
+/* Wer saß in der hintersten besetzten Reihe? (Bei nur einer Reihe: niemand.) */
+function ganzHinten(plan) {
+  if (!plan) return new Set();
+  const reihen = plan.sitze.map((id, i) => id ? Math.floor(i / plan.raum.spalten) : -1);
+  const besetzt = new Set(reihen.filter(r => r >= 0));
+  if (besetzt.size < 2) return new Set();
+  const letzte = Math.max(...besetzt);
+  return new Set(plan.sitze.filter((id, i) => id && reihen[i] === letzte));
+}
+
+function verlose({ raum, schueler, regeln, vorher }, zufall = Math.random) {
+  const n = schueler.length;
+  const alle = raum.plaetze.flatMap((p, i) => p ? [i] : []);
+  if (!n) throw new Error("In der Klasse ist noch niemand eingetragen.");
+  if (alle.length < n) throw new Error(`Der Raum hat ${alle.length} Plätze, die Klasse aber ${n} SuS.`);
+
+  // Nur so viele Reihen von vorne verwenden, wie nötig sind
+  const reiheVon = i => Math.floor(i / raum.spalten);
+  const plaetze = [], reihen = [];
+  for (const i of alle) {
+    const r = reiheVon(i);
+    if (reihen.at(-1) !== r) { if (plaetze.length >= n) break; reihen.push(r); }
+    plaetze.push(i);
+  }
+  const rang = plaetze.map(i => reihen.indexOf(reiheVon(i)));
+  const letzter = reihen.length - 1;
+
+  const nr = new Map(schueler.map((s, i) => [s.id, i]));
+  const NIE = 1, IMMER = 2, ALT = 4;
+  const bez = new Uint8Array(n * n);
+  const setze = (a, b, w) => {
+    const x = nr.get(a), y = nr.get(b);
+    if (x === undefined || y === undefined) return false;
+    bez[x * n + y] |= w; bez[y * n + x] |= w; return true;
+  };
+  let immerZahl = 0;
+  for (const r of regeln) if (setze(r.a, r.b, r.typ === "nie" ? NIE : IMMER) && r.typ === "immer") immerZahl++;
+  if (vorher) for (const [a, b] of nachbarPaare(vorher.raum, vorher.sitze)) setze(a, b, ALT);
+  const hintenAlt = ganzHinten(vorher);
+  const warHinten = schueler.map(s => letzter > 0 && hintenAlt.has(s.id));
+  const brille = schueler.map(s => !!s.brille);
+  const neben = [];
+  for (let k = 0; k < plaetze.length - 1; k++)
+    if (plaetze[k + 1] === plaetze[k] + 1 && rang[k] === rang[k + 1]) neben.push(k);
+
+  const HART = 10000;
+  const kosten = b => {
+    let k = 0, erfuellt = 0;
+    for (let i = 0; i < b.length; i++) {
+      const s = b[i];
+      if (s < 0) { if (rang[i] < letzter) k += 1; continue; }
+      if (brille[s]) k += 10 * rang[i];
+      if (warHinten[s] && rang[i] === letzter) k += HART;
+    }
+    for (const i of neben) {
+      if (b[i] < 0 || b[i + 1] < 0) continue;
+      const w = bez[b[i] * n + b[i + 1]];
+      if (w & IMMER) erfuellt++;
+      else if (w & ALT) k += HART;
+      if (w & NIE) k += 3 * HART;
+    }
+    return k + 3 * HART * (immerZahl - erfuellt);
+  };
+  // Bestmöglicher Wert: alle Regeln erfüllt, Brillen von vorne aufgefüllt
+  let ziel = 0;
+  for (let i = 0, g = brille.filter(Boolean).length; i < g; i++) ziel += 10 * rang[i];
+
+  let bestes = null, bestK = Infinity;
+  for (let versuch = 0; versuch < 8 && bestK > ziel; versuch++) {
+    const b = plaetze.map((_, i) => i < n ? i : -1);
+    for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(zufall() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; }
+    let k = kosten(b);
+    if (k < bestK) { bestK = k; bestes = b.slice(); }
+    const SCHRITTE = 40000;
+    for (let s = 0, T = 2 * HART, f = Math.pow(0.5 / T, 1 / SCHRITTE); s < SCHRITTE && bestK > ziel; s++, T *= f) {
+      const i = Math.floor(zufall() * b.length), j = Math.floor(zufall() * b.length);
+      if (b[i] === b[j]) continue;
+      [b[i], b[j]] = [b[j], b[i]];
+      const neu = kosten(b);
+      if (neu <= k || zufall() < Math.exp((k - neu) / T)) {
+        k = neu;
+        if (k < bestK) { bestK = k; bestes = b.slice(); }
+      } else [b[i], b[j]] = [b[j], b[i]];
+    }
+  }
+  const sitze = raum.plaetze.map(() => null);
+  bestes.forEach((s, k) => { if (s >= 0) sitze[plaetze[k]] = schueler[s].id; });
+  return sitze;
+}
+
+/* Welche Regeln verletzt ein Plan? Liefert Sätze für die Anzeige. */
+function verletzungen({ raum, sitze, schueler, regeln, vorher }, name) {
+  const texte = [];
+  const da = new Set(sitze.filter(Boolean));
+  const jetzt = new Set(nachbarPaare(raum, sitze).map(p => paar(...p)));
+  const immer = new Set(regeln.filter(r => r.typ === "immer").map(r => paar(r.a, r.b)));
+  for (const r of regeln) {
+    const zusammen = jetzt.has(paar(r.a, r.b));
+    if (r.typ === "nie" && zusammen) texte.push(`${name(r.a)} und ${name(r.b)} sollen nie nebeneinander sitzen.`);
+    if (r.typ === "immer" && !zusammen && da.has(r.a) && da.has(r.b)) texte.push(`${name(r.a)} und ${name(r.b)} sollen immer nebeneinander sitzen.`);
+  }
+  if (vorher) {
+    for (const p of new Set(nachbarPaare(vorher.raum, vorher.sitze).map(p => paar(...p))))
+      if (jetzt.has(p) && !immer.has(p)) { const [a, b] = p.split("|"); texte.push(`${name(a)} und ${name(b)} saßen schon nebeneinander.`); }
+    const alt = ganzHinten(vorher);
+    for (const id of ganzHinten({ raum, sitze })) if (alt.has(id)) texte.push(`${name(id)} sitzt wieder ganz hinten.`);
+  }
+  const vorne = Math.floor(raum.plaetze.indexOf(true) / raum.spalten);
+  const brille = schueler.filter(s => { const i = sitze.indexOf(s.id); return s.brille && i >= 0 && Math.floor(i / raum.spalten) > vorne; });
+  if (brille.length) texte.push(`Mit Brille nicht in der 1. Reihe: ${brille.map(s => name(s.id)).join(", ")}.`);
+  return texte;
+}
+
+const alphabetisch = schueler => [...schueler].sort((a, b) =>
+  (a.nachname || a.vorname).localeCompare(b.nachname || b.vorname, "de") || a.vorname.localeCompare(b.vorname, "de"));
+
+/* Übliche Sitzordnung einer neuen Klasse: nach Nachnamen, beginnend vorne rechts aus Lehrersicht.
+   Im Raster (Tafel oben) ist das der Platz oben links; jede Reihe beginnt wieder dort. */
+function alphabetischeSitze(raum, schueler) {
+  const s = alphabetisch(schueler); let n = 0;
+  return raum.plaetze.map(p => p && n < s.length ? s[n++].id : null);
+}
+
+/* Reihenfolge fürs Aufdecken: letzte Reihe zuerst, innerhalb der Reihe zufällig */
+function aufdeckFolge(raum, sitze, zufall = Math.random) {
+  return sitze.flatMap((id, i) => id ? [{ i, r: Math.floor(i / raum.spalten), z: zufall() }] : [])
+    .sort((a, b) => b.r - a.r || a.z - b.z).map(x => x.i);
+}
+
+/* Kurznamen: Vorname, bei Doppelten mit so vielen Buchstaben des Nachnamens wie nötig */
+function kurznamen(schueler) {
+  const erg = new Map();
+  for (const s of schueler) {
+    if (!s.vorname) { erg.set(s.id, s.nachname); continue; }
+    const andere = schueler.filter(t => t !== s && t.vorname === s.vorname);
+    let k = 0;
+    if (andere.length && s.nachname) {
+      k = 1;
+      while (k < s.nachname.length && andere.some(t => t.nachname.slice(0, k) === s.nachname.slice(0, k))) k++;
+    }
+    erg.set(s.id, k ? `${s.vorname} ${s.nachname.slice(0, k)}${k < s.nachname.length ? "." : ""}` : s.vorname);
+  }
+  return erg;
+}
+
+/* "Nachname, Vorname", "Vorname Nachname" oder nur "Vorname" */
+function leseName(text) {
+  const t = text.replace(/[ \u00a0]+/g, " ").trim();
+  if (!t) return null;
+  const m = t.match(/^(.*?)\s*[,;\t]\s*(.*)$/);
+  if (m) return { nachname: m[1].trim(), vorname: m[2].replace(/[,;\t].*$/, "").trim() };
+  const w = t.split(" ");
+  return w.length === 1 ? { vorname: t, nachname: "" } : { vorname: w[0], nachname: w.slice(1).join(" ") };
+}
+
+const NACHNAME = ["nachname", "familienname", "name"], VORNAME = ["vorname", "rufname"];
+function leseTabelle(zeilen) {
+  const norm = c => String(c ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  const kopf = zeilen.slice(0, 15).findIndex(z => z.some(c => NACHNAME.includes(norm(c)) || VORNAME.includes(norm(c))));
+  if (kopf < 0) throw new Error("In der Datei wurde keine Spalte „Nachname“ oder „Vorname“ gefunden.");
+  const k = Array.from(zeilen[kopf], norm);
+  const spalte = namen => { for (const n of namen) if (k.includes(n)) return k.indexOf(n); return -1; };
+  const cn = spalte(NACHNAME), cv = spalte(VORNAME), ck = spalte(["klasse"]);
+  const hole = (z, i) => i < 0 ? "" : String(z[i] ?? "").trim();
+  return zeilen.slice(kopf + 1).map(z => {
+    const n = cv < 0 ? leseName(hole(z, cn)) : { nachname: hole(z, cn), vorname: hole(z, cv) };
+    return n && (n.vorname || n.nachname) ? { ...n, klasse: hole(z, ck) } : null;
+  }).filter(Boolean);
+}
+
+function leseCsv(text) {
+  const kopf = text.split(/\r?\n/).slice(0, 15).join("\n");
+  const trenner = [";", "\t", ","].map(t => [kopf.split(t).length, t]).sort((a, b) => b[0] - a[0])[0][1];
+  const zeilen = [[""]]; let q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], z = zeilen.at(-1);
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { z[z.length - 1] += c; i++; } else q = false; } else z[z.length - 1] += c; }
+    else if (c === '"') q = true;
+    else if (c === trenner) z.push("");
+    else if (c === "\n") zeilen.push([""]);
+    else if (c !== "\r") z[z.length - 1] += c;
+  }
+  return zeilen;
+}
+</script>
+
+<script>
+"use strict";
+/* ---------- Dateien lesen ---------- */
+async function entpacke(puffer) { // xlsx ist ein zip-Archiv
+  const d = new DataView(puffer), bytes = new Uint8Array(puffer);
+  let e = puffer.byteLength - 22;
+  while (e >= 0 && d.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("Das ist keine gültige xlsx-Datei.");
+  const dateien = new Map();
+  let p = d.getUint32(e + 16, true);
+  for (let i = d.getUint16(e + 10, true); i > 0; i--) {
+    const art = d.getUint16(p + 10, true), gr = d.getUint32(p + 20, true), nl = d.getUint16(p + 28, true);
+    const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nl)), l = d.getUint32(p + 42, true);
+    dateien.set(name, async () => {
+      const start = l + 30 + d.getUint16(l + 26, true) + d.getUint16(l + 28, true);
+      const roh = new Blob([bytes.subarray(start, start + gr)]);
+      if (art === 0) return roh.text();
+      return new Response(roh.stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    });
+    p += 46 + nl + d.getUint16(p + 30, true) + d.getUint16(p + 32, true);
+  }
+  return dateien;
+}
+async function leseXlsx(puffer) {
+  const zip = await entpacke(puffer);
+  const xml = async n => zip.has(n) ? new DOMParser().parseFromString(await zip.get(n)(), "text/xml") : null;
+  const tags = (k, n) => [...k.getElementsByTagNameNS("*", n)];
+  const text = k => tags(k, "t").filter(t => t.parentNode.localName !== "rPh").map(t => t.textContent).join("");
+  let pfad = null;
+  const mappe = await xml("xl/workbook.xml"), bez = await xml("xl/_rels/workbook.xml.rels");
+  if (mappe && bez) {
+    const attr = [...tags(mappe, "sheet")[0].attributes].find(a => a.localName === "id" && a.prefix);
+    const ziel = attr && tags(bez, "Relationship").find(r => r.getAttribute("Id") === attr.value)?.getAttribute("Target");
+    if (ziel) pfad = ziel.startsWith("/") ? ziel.slice(1) : "xl/" + ziel;
+  }
+  const blatt = await xml(pfad ?? "xl/worksheets/sheet1.xml");
+  if (!blatt) throw new Error("In der xlsx-Datei wurde kein Tabellenblatt gefunden.");
+  const texte = await xml("xl/sharedStrings.xml");
+  const strings = texte ? tags(texte, "si").map(text) : [];
+  return tags(blatt, "row").map(z => {
+    const zeile = [];
+    for (const c of tags(z, "c")) {
+      const ref = (c.getAttribute("r") || "").replace(/\d/g, "");
+      const i = ref ? [...ref].reduce((s, b) => s * 26 + b.charCodeAt(0) - 64, 0) - 1 : zeile.length;
+      const v = tags(c, "v")[0]?.textContent ?? "";
+      zeile[i] = c.getAttribute("t") === "s" ? strings[+v] ?? "" : c.getAttribute("t") === "inlineStr" ? text(c) : v;
+    }
+    return Array.from(zeile, x => x ?? "");
+  });
+}
+async function leseNamensdatei(datei) {
+  const puffer = await datei.arrayBuffer();
+  if (new Uint8Array(puffer)[0] === 0x50 && new Uint8Array(puffer)[1] === 0x4b) return leseTabelle(await leseXlsx(puffer));
+  if (/\.xls$/i.test(datei.name)) throw new Error("Das alte xls-Format geht leider nicht. Bitte als xlsx oder csv speichern.");
+  let t;
+  try { t = new TextDecoder("utf-8", { fatal: true }).decode(puffer); } catch { t = new TextDecoder("windows-1252").decode(puffer); }
+  return leseTabelle(leseCsv(t));
+}
+
+/* ---------- Daten ---------- */
+const SPEICHER = "sitzplaetze-losen";
+const $ = s => document.querySelector(s);
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const neueId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const ausMuster = (name, zeilen) => ({ id: neueId(), name, reihen: zeilen.length, spalten: zeilen[0].length, plaetze: [...zeilen.join("")].map(c => c === "x") });
+const MUSTER = {
+  reihen: ["4 Reihen mit Mittelgang (32 Plätze)", Array(4).fill("xxxx.xxxx")],
+  zweier: ["Zweiertische (32 Plätze)", Array(4).fill("xx.xx.xx.xx")],
+  durch: ["4 durchgehende Reihen (32 Plätze)", Array(4).fill("xxxxxxxx")],
+};
+let D = { version: 1, klassen: [], raeume: [ausMuster("Klassenraum", MUSTER.reihen[1])], klasse: null, gedreht: false };
+let mehrOffen = false; // bleibt nur offen, solange man auf der Klassenseite arbeitet
+let tab = "plan", wahl = null, zeige = null; // zeige: Index eines gespeicherten Plans, null = Entwurf/neuester
+
+function pruefeDaten(d) {
+  if (!d || d.version !== 1 || !Array.isArray(d.klassen) || !Array.isArray(d.raeume) || !d.raeume.length) throw new Error("Das ist keine Sicherung dieses Programms.");
+  return d;
+}
+try { const t = localStorage.getItem(SPEICHER); if (t) D = pruefeDaten(JSON.parse(t)); } catch (e) { console.warn(e); }
+navigator.storage?.persist?.().catch(() => {});
+
+function speichere() {
+  try { localStorage.setItem(SPEICHER, JSON.stringify(D)); $("#warnung").textContent = ""; }
+  catch { $("#warnung").textContent = "Hier kann nichts dauerhaft gespeichert werden. Bitte vor dem Schließen unter „Daten“ eine Sicherung anlegen."; }
+}
+const K = () => D.klassen.find(k => k.id === D.klasse) ?? null;
+const R = () => D.raeume.find(r => r.id === K()?.raum) ?? D.raeume[0];
+const kopieRaum = r => ({ name: r.name, reihen: r.reihen, spalten: r.spalten, plaetze: [...r.plaetze] });
+const alphabetPlan = k => { const raum = kopieRaum(R()); return { datum: new Date().toISOString(), start: true, raum, sitze: alphabetischeSitze(raum, k.schueler) }; };
+const datum = d => new Date(d).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
+
+function aktuell() { // angezeigter Plan und der Plan davor
+  const k = K(); if (!k) return null;
+  if (k.entwurf && zeige === null) return { plan: k.entwurf, vorher: k.plaene.at(-1), entwurf: true };
+  const i = zeige ?? k.plaene.length - 1;
+  return k.plaene[i] ? { plan: k.plaene[i], vorher: k.plaene[i - 1], i } : null;
+}
+
+/* ---------- Dialog (statt alert/confirm, die in Viewer-Apps oft fehlen) ---------- */
+function frage(titel, html, knoepfe) {
+  const d = $("#dialog");
+  d.innerHTML = `<form method="dialog"><h2>${esc(titel)}</h2>${html}<div class="zeile">${knoepfe.map(([t, w], i) =>
+    `<button value="${w}" ${w ? "" : "formnovalidate"} class="${i === knoepfe.length - 1 ? "haupt" : ""}">${esc(t)}</button>`).join("")}</div></form>`;
+  d.returnValue = "";
+  // Enter soll den Hauptknopf auslösen, nicht "Abbrechen"
+  d.onkeydown = e => { if (e.key === "Enter" && e.target.matches("input,select")) { e.preventDefault(); d.querySelector(".haupt").click(); } };
+  d.showModal(); d.querySelector("input,select,.haupt")?.focus();
+  return new Promise(ok => d.onclose = () => ok(d.returnValue ? { wert: d.returnValue, ...Object.fromEntries(new FormData(d.querySelector("form"))) } : null));
+}
+const melde = (titel, text) => frage(titel, `<p>${esc(text)}</p>`, [["OK", "ok"]]);
+const sicher = (titel, text, ja) => frage(titel, `<p>${esc(text)}</p>`, [["Abbrechen", ""], [ja, "ja"]]);
+
+/* ---------- Anzeige ---------- */
+function gitter(raum, inhalt, editor = false) {
+  const { reihen, spalten, plaetze } = raum;
+  const leer = c => !editor && !plaetze.some((p, i) => p && i % spalten === c);
+  let zellen = plaetze.map((p, i) => p || editor ? inhalt(i, p) : `<div class="luecke"></div>`);
+  let breiten = Array.from({ length: spalten }, (_, c) => leer(c) ? "minmax(0,.4fr)" : "minmax(0,1fr)");
+  if (D.gedreht && !editor) { zellen.reverse(); breiten.reverse(); }
+  return `<div class="gitter" style="grid-template-columns:${breiten.join(" ")}">${zellen.join("")}</div>`;
+}
+const laenge = t => Math.max(4, ...t.split(/[\s-]+/).map(w => w.length + 1));
+const schild = t => `<span style="--l:${laenge(t)}">${esc(t)}</span>`;
+const raumHtml = (g, tafel = "Tafel") => `<div class="raum ${D.gedreht ? "gedreht" : ""}"><div class="tafel" aria-live="polite">${esc(tafel)}</div>${g}</div>`;
+
+function zeichne() {
+  const k = K();
+  $("#klassenwahl").innerHTML = (D.klassen.length ? `<select data-ein="klasse" aria-label="Klasse">${D.klassen.map(x =>
+    `<option value="${x.id}" ${x === k ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : "") + `<button data-akt="neueKlasse">Neue Klasse</button>`;
+  $("#reiter").innerHTML = [["plan", "Sitzplan"], ["klasse", "Klasse"], ["raum", "Raum"], ["daten", "Daten"]].map(([w, t]) =>
+    `<button data-akt="reiter" data-w="${w}" ${tab === w ? 'aria-current="page"' : ""}>${t}</button>`).join("");
+  $("#inhalt").innerHTML = tab === "raum" ? raumSeite() : tab === "daten" ? datenSeite()
+    : !k ? `<div class="kasten"><h2>Noch keine Klasse angelegt</h2><p>Lege zuerst eine Klasse an. Die Namen kannst du danach eintippen oder aus der Schulkonsole importieren.</p><button class="haupt" data-akt="neueKlasse">Neue Klasse</button></div>`
+    : tab === "klasse" ? klassenSeite(k) : planSeite(k);
+}
+
+function planSeite(k) {
+  if (!k.schueler.length) return `<div class="kasten"><h2>${esc(k.name)} ist noch leer</h2><p>Trage zuerst die SuS ein.</p><button class="haupt" data-akt="reiter" data-w="klasse">Namen eintragen</button></div>`;
+  const a = aktuell(), raumWahl = `<select data-ein="klassenraum" aria-label="Raum">${D.raeume.map(r =>
+    `<option value="${r.id}" ${r === R() ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select>`;
+  if (!a) return `<div class="kasten"><h2>Noch keine Sitzordnung für ${esc(k.name)}</h2>
+    <p>Beim ersten Losen gilt als bisherige Sitzordnung: alphabetisch nach Nachnamen, beginnend vorne rechts (von der Lehrkraft aus gesehen). Sitzt die Klasse anders, passe das vorher an.</p>
+    <div class="zeile">${raumWahl}<button class="haupt" data-akt="losen">Losen</button><button data-akt="alphabet">Alphabetische Ordnung anpassen</button><button data-akt="eintragen">Leer beginnen</button></div></div>`;
+  const { plan, vorher, entwurf } = a, namen = kurznamen(k.schueler), name = id => namen.get(id) ?? "?";
+  const zu = entwurf && plan.offen < plan.folge.length, verdeckt = new Set(zu ? plan.folge.slice(plan.offen) : []);
+  const g = gitter(plan.raum, i => {
+    const id = plan.sitze[i];
+    if (verdeckt.has(i)) return `<div class="platz zu">${schild("?")}</div>`;
+    return `<button class="platz ${id ? "" : "frei"} ${wahl === "p" + i ? "gewaehlt" : ""}" data-akt="platz" data-w="p${i}" ${zu ? "disabled" : ""} aria-label="${id ? esc(name(id)) : "freier Platz"}">${id ? schild(name(id)) : ""}</button>`;
+  });
+  const ohne = zu ? [] : k.schueler.filter(s => !plan.sitze.includes(s.id));
+  const fehl = verletzungen({ ...plan, schueler: k.schueler, regeln: k.regeln, vorher }, name);
+  const knoepfe = zu ? `<button class="haupt" data-akt="buehne">Spannend aufdecken</button><button data-akt="allesZeigen">Direkt anzeigen</button><button class="still" data-akt="verwerfen">Verwerfen</button>`
+    : entwurf ? `<button class="haupt" data-akt="uebernehmen">Übernehmen</button><button data-akt="losen">Neu losen</button><button class="still" data-akt="verwerfen">Verwerfen</button>`
+    : `<button class="haupt" data-akt="losen">Neue Plätze losen</button>${raumWahl}<button data-akt="eintragen">Sitzordnung eintragen</button>`;
+  return `<div class="zeile nichtdrucken">${knoepfe}</div>
+  <div class="kasten"><div class="zeile"><h2 style="margin:0;flex:1">${esc(k.name)}: ${entwurf ? "Neue Auslosung" : plan.start ? "Ausgangsordnung" : "Sitzordnung vom " + datum(plan.datum)}</h2>
+    ${k.plaene.length + (k.entwurf ? 1 : 0) > 1 ? `<select class="nichtdrucken" data-ein="zeige" aria-label="Sitzordnung auswählen">${k.entwurf ? `<option value="" ${entwurf ? "selected" : ""}>Neue Auslosung</option>` : ""}${
+      k.plaene.map((p, i) => `<option value="${i}" ${a.i === i ? "selected" : ""}>Nr. ${i + 1}, ${p.start ? "Ausgangsordnung" : datum(p.datum)}</option>`).reverse().join("")}</select>` : ""}</div>
+  ${raumHtml(g)}
+  ${ohne.length ? `<div class="chips">${ohne.map(s => `<button class="chip ${wahl === "s" + s.id ? "gewaehlt" : ""}" data-akt="platz" data-w="s${s.id}">${esc(name(s.id))}</button>`).join("")}</div>` : ""}</div>
+  <div class="nichtdrucken">${zu ? "" : `<details><summary>Details${fehl.length ? ` (${fehl.length})` : ""}</summary>${fehl.length ? `<ul>${fehl.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p>Keine Auffälligkeiten.</p>`}</details>`}
+  ${zu ? "" : `<p class="leise">${ohne.length ? "Tippe auf einen Namen und dann auf seinen Platz." : "Zum Tauschen nacheinander auf zwei Plätze tippen."}</p>`}
+  <div class="zeile"><button data-akt="drehen">${D.gedreht ? "Tafel nach oben" : "Tafel nach unten"}</button>${zu ? "" : `<button data-akt="drucken">Drucken</button>`}${entwurf ? "" : `<button class="still" data-akt="planWeg">Diese Sitzordnung löschen</button>`}</div></div>`;
+}
+
+const sortiert = k => alphabetisch(k.schueler);
+const voll = s => [s.nachname, s.vorname].filter(Boolean).join(", ");
+function klassenSeite(k) {
+  const s = sortiert(k), nach = new Map(s.map(x => [x.id, voll(x)]));
+  const opt = `<option value="">Name wählen</option>` + s.map(x => `<option value="${x.id}">${esc(voll(x))}</option>`).join("");
+  return `<div class="spalten"><div>
+  <div class="kasten"><h2>Namen eintragen</h2>
+    <textarea id="namen" rows="4" aria-label="Namen, einer pro Zeile" placeholder="Ein Name pro Zeile, z. B.&#10;Mia Schmidt&#10;Klein, Noah"></textarea>
+    <div class="zeile" style="margin-top:10px"><button class="haupt" data-akt="namenDazu">Hinzufügen</button><button data-akt="dateiNamen">Aus Datei (xlsx, csv)</button></div></div>
+  <details class="kasten" id="mehr" ${mehrOffen ? "open" : ""}><summary>Weitere Einstellungen</summary>
+    <div class="zeile"><select id="ra" aria-label="Erste Person">${opt}</select><select id="rt" aria-label="Regel"><option value="nie">nie neben</option><option value="immer">immer neben</option></select><select id="rb" aria-label="Zweite Person">${opt}</select><button data-akt="regelDazu">Hinzufügen</button></div>
+    <ul class="liste">${k.regeln.map((r, i) => `<li><span>${esc(nach.get(r.a))} <strong>${r.typ}</strong> neben ${esc(nach.get(r.b))}</span><button class="still" data-akt="regelWeg" data-w="${i}">Entfernen</button></li>`).join("")}</ul></details>
+  <div class="zeile"><button data-akt="klasseName">Klasse umbenennen</button><button class="still" data-akt="klasseWeg">Klasse löschen</button></div></div>
+  <div class="kasten"><h2>${s.length} SuS in ${esc(k.name)}</h2>${s.length ? "" : `<p class="leise">Noch niemand eingetragen.</p>`}
+    <ul class="liste">${s.map(x => `<li><span>${esc(voll(x))}</span><label><input type="checkbox" data-ein="brille" data-w="${x.id}" ${x.brille ? "checked" : ""}>Brille</label><button class="still" data-akt="schuelerWeg" data-w="${x.id}" aria-label="${esc(voll(x))} entfernen">Entfernen</button></li>`).join("")}</ul></div></div>`;
+}
+
+let raumId = null;
+const ER = () => D.raeume.find(r => r.id === raumId) ?? R();
+function raumSeite() {
+  const r = ER();
+  return `<div class="zeile"><select data-ein="raumwahl" aria-label="Raum bearbeiten">${D.raeume.map(x => `<option value="${x.id}" ${x === r ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+    <button data-akt="raumNeu">Neuer Raum</button><button data-akt="raumName">Umbenennen</button>${D.raeume.length > 1 ? `<button class="still" data-akt="raumWeg">Raum löschen</button>` : ""}</div>
+  <div class="kasten"><div class="zeile"><strong style="flex:1">${r.plaetze.filter(Boolean).length} Plätze</strong>
+    <span>Reihen: ${r.reihen}</span><button data-akt="masse" data-w="r-1" aria-label="Eine Reihe weniger">−</button><button data-akt="masse" data-w="r1" aria-label="Eine Reihe mehr">+</button>
+    <span>Spalten: ${r.spalten}</span><button data-akt="masse" data-w="s-1" aria-label="Eine Spalte weniger">−</button><button data-akt="masse" data-w="s1" aria-label="Eine Spalte mehr">+</button></div>
+  <p class="leise">Tippe auf ein Feld, um einen Platz hinzuzufügen oder zu entfernen. Lücken trennen: Über einen Gang hinweg sitzt man nicht nebeneinander.</p>
+  <div class="raum"><div class="tafel">Tafel</div><div class="editor">${gitter(r, (i, p) => `<button class="${p ? "platz" : "luecke"}" data-akt="feld" data-w="${i}" aria-pressed="${p}" aria-label="Reihe ${Math.floor(i / r.spalten) + 1}, Spalte ${i % r.spalten + 1}"></button>`, true)}</div></div></div>
+  <p class="leise">Änderungen gelten ab der nächsten Auslosung. Gespeicherte Sitzordnungen bleiben, wie sie waren.</p>`;
+}
+const datenSeite = () => `<div class="kasten"><h2>Sicherung</h2>
+  <p>Alle Klassen, Räume und Sitzordnungen liegen nur auf diesem Gerät. Der Browser kann sie löschen, zum Beispiel beim Leeren der Websitedaten. Lege deshalb nach dem Losen eine Sicherung an.</p>
+  <p>Die Datei enthält alle Namen und Einstellungen deiner Klassen. Bewahre sie nur dort auf, wo Schülerdaten liegen dürfen.</p>
+  <div class="zeile"><button class="haupt" data-akt="sichern">Sicherung speichern</button><button data-akt="laden">Sicherung laden</button></div></div>`;
+
+/* ---------- Aktionen ---------- */
+function dateiWaehlen(accept) {
+  return new Promise(ok => { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.style.display = "none"; document.body.append(i); i.onchange = () => { ok(i.files[0]); i.remove(); }; i.oncancel = () => { ok(null); i.remove(); }; i.click(); });
+}
+function namenDazu(k, neue) {
+  const schluessel = s => (s.vorname + "|" + s.nachname).toLowerCase(), da = new Set(k.schueler.map(schluessel));
+  const dazu = neue.filter(s => !da.has(schluessel(s)));
+  k.schueler.push(...dazu.map(s => ({ id: neueId(), vorname: s.vorname, nachname: s.nachname, brille: false })));
+  return dazu.length;
+}
+const A = {
+  reiter(w) { tab = w; wahl = null; mehrOffen = false; },
+  async neueKlasse() {
+    const e = await frage("Neue Klasse", `<label>Name der Klasse<input name="n" required placeholder="z. B. 9b" autocomplete="off"></label>`, [["Abbrechen", ""], ["Anlegen", "ok"]]);
+    if (!e?.n.trim()) return;
+    const k = { id: neueId(), name: e.n.trim(), schueler: [], regeln: [], plaene: [], entwurf: null, raum: D.raeume[0].id };
+    D.klassen.push(k); D.klasse = k.id; tab = "klasse"; zeige = null; wahl = null;
+  },
+  async klasseName() { const e = await frage("Klasse umbenennen", `<label>Name<input name="n" required value="${esc(K().name)}"></label>`, [["Abbrechen", ""], ["Umbenennen", "ok"]]); if (e?.n.trim()) K().name = e.n.trim(); },
+  async klasseWeg() {
+    if (!await sicher(`${K().name} löschen?`, "Alle Namen, Einstellungen und Sitzordnungen dieser Klasse werden gelöscht.", "Klasse löschen")) return;
+    D.klassen = D.klassen.filter(k => k !== K()); D.klasse = D.klassen[0]?.id ?? null; zeige = null; tab = "plan";
+  },
+  namenDazu() { namenDazu(K(), $("#namen").value.split(/\r?\n/).map(leseName).filter(s => s && (s.vorname || s.nachname))); },
+  async dateiNamen() {
+    const f = await dateiWaehlen(".xlsx,.xlsm,.csv,.txt"); if (!f) return;
+    let liste = await leseNamensdatei(f);
+    const klassen = [...new Set(liste.map(s => s.klasse).filter(Boolean))];
+    if (klassen.length > 1) {
+      const e = await frage("Welche Klasse?", `<p>In der Datei stehen mehrere Klassen.</p><label>Klasse<select name="k">${klassen.map(k => `<option>${esc(k)}</option>`).join("")}</select></label>`, [["Abbrechen", ""], ["Importieren", "ok"]]);
+      if (!e) return; liste = liste.filter(s => s.klasse === e.k);
+    }
+    const n = namenDazu(K(), liste);
+    zeichne(); await melde("Import fertig", `${n} Namen hinzugefügt${n < liste.length ? `, ${liste.length - n} waren schon da` : ""}.`);
+  },
+  async schuelerWeg(id) {
+    const k = K(), s = k.schueler.find(x => x.id === id);
+    if (!await sicher(`${voll(s)} entfernen?`, "Der Name verschwindet auch aus allen gespeicherten Sitzordnungen.", "Entfernen")) return;
+    k.schueler = k.schueler.filter(x => x !== s); k.regeln = k.regeln.filter(r => r.a !== id && r.b !== id);
+    for (const p of [...k.plaene, k.entwurf]) if (p) { p.sitze = p.sitze.map(x => x === id ? null : x); if (p.folge) { const vor = p.folge.slice(0, p.offen).filter(i => p.sitze[i]).length; p.folge = p.folge.filter(i => p.sitze[i]); p.offen = vor; } }
+  },
+  regelDazu() {
+    const a = $("#ra").value, b = $("#rb").value, typ = $("#rt").value, k = K();
+    if (!a || !b || a === b) throw new Error("Bitte zwei verschiedene Personen auswählen.");
+    if (k.regeln.some(r => paar(r.a, r.b) === paar(a, b))) throw new Error("Für diese beiden gibt es schon eine Regel. Entferne sie zuerst.");
+    if (typ === "immer") for (const x of [a, b]) if (k.regeln.filter(r => r.typ === "immer" && (r.a === x || r.b === x)).length >= 2) throw new Error("Eine Person kann höchstens zwei feste Nachbarn haben.");
+    k.regeln.push({ typ, a, b });
+  },
+  regelWeg(i) { K().regeln.splice(+i, 1); },
+
+  losen() {
+    const k = K(), raum = kopieRaum(R());
+    const plaene = k.plaene.filter(p => p.sitze.some(Boolean)); // leere Pläne zählen als "nichts angegeben"
+    if (!plaene.length) plaene.push(alphabetPlan(k));
+    const sitze = verlose({ raum, schueler: k.schueler, regeln: k.regeln, vorher: plaene.at(-1) });
+    k.plaene = plaene;
+    k.entwurf = { datum: new Date().toISOString(), raum, sitze, folge: aufdeckFolge(raum, sitze), offen: 0 }; zeige = null; wahl = null;
+  },
+  eintragen() { const k = K(), raum = kopieRaum(R()); k.plaene.push({ datum: new Date().toISOString(), raum, sitze: raum.plaetze.map(() => null) }); k.entwurf = null; zeige = null; wahl = null; },
+  alphabet() { const k = K(); k.plaene.push(alphabetPlan(k)); zeige = null; wahl = null; },
+  allesZeigen() { const e = K().entwurf; e.offen = e.folge.length; },
+  uebernehmen() { const k = K(), { datum, raum, sitze } = k.entwurf; k.plaene.push({ datum, raum, sitze }); k.entwurf = null; wahl = null; },
+  async verwerfen() { if (await sicher("Auslosung verwerfen?", "Die bisherige Sitzordnung bleibt gültig.", "Verwerfen")) { K().entwurf = null; wahl = null; } },
+  async planWeg() { const a = aktuell(); if (await sicher("Sitzordnung löschen?", a.plan.start ? "Die Ausgangsordnung wird gelöscht." : `Die Sitzordnung vom ${datum(a.plan.datum)} wird gelöscht.`, "Löschen")) { K().plaene.splice(a.i, 1); zeige = null; wahl = null; } },
+  platz(w) {
+    if (wahl === null) { if (w[0] === "s" || aktuell().plan.sitze[+w.slice(1)]) wahl = w; return; }
+    const s = aktuell().plan.sitze, v = wahl; wahl = null;
+    if (v === w) return;
+    if (v[0] === "s" && w[0] === "s") { wahl = w; return; }
+    if (v[0] === "p" && w[0] === "p") { const i = +v.slice(1), j = +w.slice(1); [s[i], s[j]] = [s[j], s[i]]; }
+    else { const [p, x] = v[0] === "p" ? [v, w] : [w, v]; s[+p.slice(1)] = x.slice(1); }
+  },
+  drehen() { D.gedreht = !D.gedreht; },
+  drucken() { window.print(); },
+  buehne() { oeffneBuehne(); },
+
+  feld(i) { const r = ER(); r.plaetze[+i] = !r.plaetze[+i]; },
+  masse(w) {
+    const r = ER(), n = +w.slice(1), reihen = r.reihen + (w[0] === "r" ? n : 0), spalten = r.spalten + (w[0] === "s" ? n : 0);
+    if (reihen < 1 || spalten < 1 || reihen > 12 || spalten > 20) return;
+    r.plaetze = Array.from({ length: reihen * spalten }, (_, i) => { const y = Math.floor(i / spalten), x = i % spalten; return y < r.reihen && x < r.spalten ? r.plaetze[y * r.spalten + x] : true; });
+    r.reihen = reihen; r.spalten = spalten;
+  },
+  async raumNeu() {
+    const e = await frage("Neuer Raum", `<label>Name<input name="n" required placeholder="z. B. Raum 204" autocomplete="off"></label><label>Vorlage<select name="m">${Object.entries(MUSTER).map(([w, [t]]) => `<option value="${w}">${t}</option>`).join("")}</select></label>`, [["Abbrechen", ""], ["Anlegen", "ok"]]);
+    if (!e?.n.trim()) return; const r = ausMuster(e.n.trim(), MUSTER[e.m][1]); D.raeume.push(r); raumId = r.id;
+  },
+  async raumName() { const r = ER(), e = await frage("Raum umbenennen", `<label>Name<input name="n" required value="${esc(r.name)}"></label>`, [["Abbrechen", ""], ["Umbenennen", "ok"]]); if (e?.n.trim()) r.name = e.n.trim(); },
+  async raumWeg() { const r = ER(); if (await sicher(`${r.name} löschen?`, "Gespeicherte Sitzordnungen aus diesem Raum bleiben erhalten.", "Löschen")) { D.raeume = D.raeume.filter(x => x !== r); raumId = null; } },
+
+  async sichern() {
+    const name = `Sitzplaetze_${new Date().toLocaleDateString("sv-SE")}.json`, f = new File([JSON.stringify(D)], name, { type: "application/json" });
+    if (matchMedia("(pointer:coarse)").matches && navigator.canShare?.({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === "AbortError") return; }
+    }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  },
+  async laden() {
+    const f = await dateiWaehlen(".json,application/json"); if (!f) return;
+    let d; try { d = pruefeDaten(JSON.parse(await f.text())); } catch { throw new Error("Das ist keine Sicherung dieses Programms."); }
+    if (D.klassen.length && !await sicher("Sicherung laden?", "Alle Daten auf diesem Gerät werden durch die Sicherung ersetzt.", "Ersetzen")) return;
+    D = d; tab = "plan"; zeige = null; wahl = null; raumId = null;
+  },
+};
+const EIN = {
+  klasse(e) { D.klasse = e.value; zeige = null; wahl = null; raumId = null; },
+  klassenraum(e) { K().raum = e.value; }, raumwahl(e) { raumId = e.value; },
+  zeige(e) { zeige = e.value === "" ? null : +e.value; wahl = null; },
+  brille(e) { K().schueler.find(s => s.id === e.dataset.w).brille = e.checked; },
+};
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-akt]"); if (!b) return;
+  if ($("#mehr")) mehrOffen = $("#mehr").open;
+  try { await A[b.dataset.akt](b.dataset.w); speichere(); zeichne(); }
+  catch (f) { await melde("Das hat nicht geklappt", f.message); }
+});
+document.addEventListener("change", e => {
+  const el = e.target.closest("[data-ein]"); if (!el) return;
+  if ($("#mehr")) mehrOffen = $("#mehr").open && el.dataset.ein !== "klasse";
+  EIN[el.dataset.ein](el); speichere(); if (el.dataset.ein !== "brille") zeichne();
+});
+
+/* ---------- Aufdecken als Event ---------- */
+let B = null; // {laeuft, auto, uhr, warte}
+const ruhig = matchMedia("(prefers-reduced-motion:reduce)");
+function oeffneBuehne() {
+  B = { laeuft: false, auto: false }; $("#buehne").hidden = false; document.body.style.overflow = "hidden";
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  zeichneBuehne("Wer sitzt wo?");
+}
+function schliesseBuehne() {
+  clearInterval(B.uhr); clearTimeout(B.warte); B = null; $("#buehne").hidden = true; document.body.style.overflow = "";
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  speichere(); zeichne();
+}
+function zeichneBuehne(text, neu = -1) {
+  const k = K(), e = k.entwurf, namen = kurznamen(k.schueler), zu = new Set(e.folge.slice(e.offen)), dran = B.laeuft ? e.folge[e.offen] : -1;
+  const fertig = !zu.size;
+  $("#buehne").innerHTML = raumHtml(gitter(e.raum, i => {
+    const id = e.sitze[i];
+    if (!id) return `<div class="platz frei"></div>`;
+    return zu.has(i) ? `<div class="platz zu ${i === dran ? "dran" : ""}">${schild("?")}</div>` : `<div class="platz ${i === neu ? "neu dran" : ""}">${schild(namen.get(id))}</div>`;
+  }), text) + `<div class="zeile">${fertig ? "" : `<button class="haupt" data-b="weiter">Nächster Platz</button><button data-b="auto">${B.auto ? "Anhalten" : "Automatisch"}</button><button data-b="alles">Alle aufdecken</button>`}<button data-b="zu" class="${fertig ? "haupt" : ""}">${fertig ? "Fertig" : "Schließen"}</button></div>`;
+}
+function starte() {
+  const e = K().entwurf; if (B.laeuft || e.offen >= e.folge.length) return;
+  if (ruhig.matches) return lande();
+  B.laeuft = true; zeichneBuehne("");
+  const namen = kurznamen(K().schueler), topf = e.folge.slice(e.offen).map(i => namen.get(e.sitze[i])), t = $("#buehne .tafel");
+  t.setAttribute("aria-live", "off");
+  let n = Math.floor(Math.random() * topf.length); const ende = Date.now() + (topf.length > 1 ? 1500 : 500);
+  const dreh = () => { t.textContent = topf[n++ % topf.length]; if (Date.now() > ende) lande(); };
+  B.uhr = setInterval(dreh, 80); dreh();
+}
+function lande() {
+  clearInterval(B.uhr); clearTimeout(B.warte); B.laeuft = false;
+  const e = K().entwurf, i = e.folge[e.offen++], name = kurznamen(K().schueler).get(e.sitze[i]);
+  speichere(); const fertig = e.offen >= e.folge.length; if (fertig) B.auto = false;
+  zeichneBuehne(name, i);
+  if (B.auto) B.warte = setTimeout(starte, 900);
+}
+const weiter = () => { clearTimeout(B.warte); B.laeuft ? lande() : starte(); };
+$("#buehne").addEventListener("click", ev => {
+  const b = ev.target.closest("[data-b]")?.dataset.b; if (!b) return;
+  if (b === "weiter") weiter();
+  if (b === "zu") schliesseBuehne();
+  if (b === "auto") { B.auto = !B.auto; clearTimeout(B.warte); if (B.auto && !B.laeuft) starte(); else ev.target.closest("button").textContent = B.auto ? "Anhalten" : "Automatisch"; }
+  if (b === "alles") { clearInterval(B.uhr); clearTimeout(B.warte); B.laeuft = B.auto = false; const e = K().entwurf; e.offen = e.folge.length; speichere(); zeichneBuehne("Alle Plätze sind verlost"); }
+});
+document.addEventListener("keydown", e => {
+  if (!B) return;
+  if (e.key === "Escape") schliesseBuehne();
+  if ((e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") && !e.repeat) { e.preventDefault(); weiter(); }
+});
+
+speichere(); zeichne();
+// Über eine Webadresse geöffnet: Seite für den Start ohne Netz merken (als einzelne Datei unnötig)
+if (location.protocol === "https:" || location.hostname === "localhost") navigator.serviceWorker?.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
