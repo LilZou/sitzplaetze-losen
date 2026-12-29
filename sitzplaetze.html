@@ -16,8 +16,16 @@
 :root{
   color-scheme:light;
   --grund:#e9eeec; --flaeche:#fff; --tinte:#17302a; --leise:#566b65; --linie:#c5d1cd;
-  --tafel:#1c4a3e; --tafel-tief:#12332b; --kreide:#f6f4ea; --gelb:#f5c83b; --rot:#a8321f;
+  --tafel:#1c4a3e; --tafel-tief:#12332b; --kreide:#f6f4ea; --gelb:#f5c83b; --rot:#a8321f; --kante:#a9bbb5;
 }
+/* Dunkle Oberfläche. Bühne und Ausdruck behalten immer die hellen Farben. */
+:root.dunkel{
+  color-scheme:dark;
+  --grund:#121b19; --flaeche:#1c2926; --tinte:#e6eeeb; --leise:#a3b7b1; --linie:#3b4f49;
+  --tafel:#2b6b5a; --rot:#f2917e; --kante:#4d655d;
+}
+.dunkel #buehne{color-scheme:light;--flaeche:#fff;--tinte:#17302a;--leise:#566b65;--linie:#c5d1cd;--tafel:#1c4a3e;--kante:#a9bbb5}
+@media print{:root.dunkel{color-scheme:light;--grund:#fff;--flaeche:#fff;--tinte:#17302a;--leise:#566b65;--linie:#c5d1cd;--tafel:#1c4a3e;--kante:#a9bbb5}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--grund);color:var(--tinte);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -36,6 +44,13 @@ h2{font-size:18px;margin:0 0 12px}
 nav{display:flex;gap:4px;margin-left:auto}
 nav button{border-color:transparent;background:none}
 nav button[aria-current=page]{background:var(--grund);font-weight:600}
+/* Schalter hell/dunkel: Der runde Knopf liegt auf der Sonne oder auf dem Mond */
+#thema{position:relative;flex:none;display:flex;justify-content:space-between;align-items:center;width:64px;height:34px;min-height:34px;padding:0 7px;border-radius:17px;background:var(--grund)}
+#thema::before{content:"";position:absolute;top:2px;left:2px;width:28px;height:28px;border-radius:50%;background:#ffd257;transition:transform .18s}
+#thema::after{content:"";position:absolute;inset:-6px}
+#thema svg{position:relative;width:18px;height:18px;color:var(--leise)}#thema .sonne{color:#5a3d00}
+.dunkel #thema::before{transform:translateX(30px);background:#c9d6ee}.dunkel #thema .sonne{color:var(--leise)}.dunkel #thema .mond{color:#1b2433}
+@media (prefers-reduced-motion:reduce){#thema::before{transition:none}}
 main{max-width:1180px;margin:0 auto;padding:20px}
 .zeile{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 main .zeile+*{margin-top:16px}
@@ -44,7 +59,7 @@ main .zeile+*{margin-top:16px}
 .leise{color:var(--leise)}
 p{margin:0 0 12px;max-width:68ch}
 .fehler{color:var(--rot)}
-#warnung{background:var(--gelb);padding:10px 20px}
+#warnung{background:var(--gelb);color:#17302a;padding:10px 20px}
 #warnung:empty{display:none}
 details{margin:12px 0}
 summary{cursor:pointer;min-height:32px}
@@ -55,12 +70,12 @@ ul{padding-left:20px;margin:6px 0}
 .raum.gedreht .tafel{order:2}
 .tafel{background:var(--tafel);color:var(--kreide);border-radius:6px;text-align:center;padding:8px;width:min(60%,520px);margin:0 auto}
 .gitter{display:grid;gap:8px}
-.platz{container-type:inline-size;min-width:0;min-height:58px;padding:0;border-radius:8px;border:1px solid var(--linie);border-bottom:4px solid #a9bbb5;background:var(--flaeche);display:grid;place-items:center;text-align:center;overflow:hidden}
+.platz{container-type:inline-size;min-width:0;min-height:58px;padding:0;border-radius:8px;border:1px solid var(--linie);border-bottom:4px solid var(--kante);background:var(--flaeche);display:grid;place-items:center;text-align:center;overflow:hidden}
 /* --k: Breite der Klasse (längstes Wort aller Namen) in em, --w: Breite dieses Namens.
    Alle Namen sind gleich groß; nur ein ungewöhnlich langer wird für sich allein kleiner. */
 .platz span{font-weight:600;line-height:1.1;font-size:clamp(9px,min(24cqi,90cqi / var(--w),max(90cqi / var(--k),15cqi)),28px)}
 .platz.frei{background:transparent;border-style:dashed}
-.platz.gewaehlt,.chip.gewaehlt{background:var(--gelb);border-color:var(--tinte)}
+.platz.gewaehlt,.chip.gewaehlt{background:var(--gelb);border-color:var(--tinte);color:#17302a}
 .platz.zu span{color:var(--leise)}
 .luecke{min-height:14px}
 .editor .luecke{min-height:58px;border:1px dashed var(--linie);background:none;border-radius:8px;padding:0}
@@ -99,12 +114,13 @@ input[type=checkbox]{width:20px;height:20px;accent-color:var(--tafel)}
 @keyframes umdrehen{from{transform:rotateY(90deg)}to{transform:none}}
 @media (prefers-reduced-motion:reduce){#buehne .platz.neu{animation:none}}
 
-dialog{border:0;border-radius:14px;padding:22px;width:min(92vw,460px);color:var(--tinte)}
+dialog{border:0;border-radius:14px;padding:22px;width:min(92vw,460px);color:var(--tinte);background:var(--flaeche)}
+.dunkel dialog{border:1px solid var(--linie)}
 dialog::backdrop{background:rgb(18 51 43/.55)}
 dialog label{display:block;margin-bottom:14px}
 dialog input,dialog select{display:block;width:100%;margin-top:4px}
 dialog .zeile{justify-content:flex-end}
-@media (max-width:640px){main{padding:12px}nav{margin:0;width:100%}nav button{flex:1;padding:0 6px}.gitter{gap:4px}}
+@media (max-width:640px){main{padding:12px}nav{margin:0;width:100%;order:1}#thema{margin-left:auto}nav button{flex:1;padding:0 6px}.gitter{gap:4px}}
 @media print{
   header,.nichtdrucken,#warnung,.chips{display:none!important}
   body{background:#fff}main{padding:0;max-width:none}.kasten{border:0;padding:0}
@@ -112,6 +128,10 @@ dialog .zeile{justify-content:flex-end}
   @page{size:landscape}
 }
 </style>
+<script>
+/* Hell oder dunkel: anfangs wie das System, danach wie zuletzt gewählt. Steht hier oben, damit nichts aufblitzt. */
+{ let d = matchMedia("(prefers-color-scheme:dark)").matches; try { const m = localStorage.getItem("sitzplaetze-thema"); if (m) d = m === "dunkel"; } catch {} document.documentElement.classList.toggle("dunkel", d); }
+</script>
 </head>
 <body>
 <div id="warnung" role="status"></div>
@@ -119,6 +139,7 @@ dialog .zeile{justify-content:flex-end}
   <h1>Sitzplätze losen</h1>
   <div class="zeile" id="klassenwahl"></div>
   <nav id="reiter"></nav>
+  <button id="thema" role="switch" aria-label="Dunkle Oberfläche"><svg class="sonne" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.8" fill="currentColor"/><path d="M19.6 12.0L22.4 12.0M17.4 17.4L19.4 19.4M12.0 19.6L12.0 22.4M6.6 17.4L4.6 19.4M4.4 12.0L1.6 12.0M6.6 6.6L4.6 4.6M12.0 4.4L12.0 1.6M17.4 6.6L19.4 4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><svg class="mond" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4 8.6 8.6 0 1 0 20 14.6Z" fill="currentColor"/></svg></button>
 </header>
 <main id="inhalt"></main>
 <section id="buehne" hidden aria-label="Plätze aufdecken"></section>
@@ -763,6 +784,10 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") schliesseBuehne();
   if ((e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") && !e.repeat) { e.preventDefault(); weiter(); }
 });
+
+const thema = $("#thema"), dunkel = document.documentElement.classList;
+thema.setAttribute("aria-checked", dunkel.contains("dunkel"));
+thema.onclick = () => { const d = dunkel.toggle("dunkel"); thema.setAttribute("aria-checked", d); try { localStorage.setItem("sitzplaetze-thema", d ? "dunkel" : "hell"); } catch {} };
 
 if (navigator.standalone || matchMedia("(display-mode:standalone)").matches) document.documentElement.classList.add("vollbild");
 speichere(); zeichne();
