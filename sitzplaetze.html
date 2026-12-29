@@ -771,7 +771,7 @@ const A = {
     else window.print();
   },
   async word() {
-    if (!await frage("Word-Datei mit Fotofeldern", `<p>Jeder Platz bekommt ein Feld für ein Foto, der Name steht darunter. Tippe in Word auf ein Feld und wähle das Foto aus.</p><p>Die Fotos fügst du nur in Word ein, diese App sieht sie nicht. Bewahre die Datei dort auf, wo Schülerdaten liegen dürfen.</p>`, [["Abbrechen", ""], ["Datei erstellen", "ok"]])) return;
+    if (!await frage("Word-Datei mit Fotofeldern", `<p>Jeder Platz bekommt ein Feld für ein Foto, der Name steht darunter.</p><p><strong>Am PC:</strong> In Word auf die graue Figur klicken und das Foto auswählen. Erscheint oben „Bearbeitung aktivieren“, zuerst darauf klicken.</p><p><strong>Auf dem iPad:</strong> Die graue Figur antippen und löschen, dann über „Einfügen“ das Foto einsetzen.</p><p>Die Fotos fügst du nur in Word ein, diese App sieht sie nicht. Bewahre die Datei dort auf, wo Schülerdaten liegen dürfen.</p>`, [["Abbrechen", ""], ["Datei erstellen", "ok"]])) return;
     await gibDatei(wordDatei());
   },
   buehne() { oeffneBuehne(); },
