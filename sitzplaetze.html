@@ -347,6 +347,72 @@ function leseCsv(text) {
   }
   return zeilen;
 }
+
+/* ---------- Word-Datei mit Fotofeldern (docx = zip aus XML-Dateien, hier unkomprimiert) ---------- */
+function zipDatei(dateien) { // [[Name, Text oder Bytes], …] -> Bytes
+  const enc = new TextEncoder(), teile = [], liste = [];
+  let ort = 0;
+  const crc = b => { let c = -1; for (const x of b) { c ^= x; for (let i = 0; i < 8; i++) c = c >>> 1 ^ (c & 1 ? 0xedb88320 : 0); } return ~c >>> 0; };
+  const kopf = (...felder) => { const b = []; for (const [w, n] of felder) for (let i = 0; i < n; i++) b.push(w >>> 8 * i & 255); return Uint8Array.from(b); };
+  for (const [name, inhalt] of dateien) {
+    const n = enc.encode(name), d = typeof inhalt === "string" ? enc.encode(inhalt) : inhalt;
+    const mitte = [[20, 2], [0x800, 2], [0, 2], [0, 2], [0x21, 2], [crc(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    const k = kopf([0x04034b50, 4], ...mitte);
+    liste.push(kopf([0x02014b50, 4], [20, 2], ...mitte, [0, 2], [0, 2], [0, 2], [0, 4], [ort, 4]), n);
+    teile.push(k, n, d); ort += k.length + n.length + d.length;
+  }
+  const laenge = liste.reduce((s, t) => s + t.length, 0);
+  const alles = [...teile, ...liste, kopf([0x06054b50, 4], [0, 4], [dateien.length, 2], [dateien.length, 2], [laenge, 4], [ort, 4], [0, 2])];
+  const erg = new Uint8Array(alles.reduce((s, t) => s + t.length, 0));
+  let p = 0; for (const t of alles) { erg.set(t, p); p += t.length; }
+  return erg;
+}
+
+/* namen: Map id -> Text, mass: Textbreite in em, bild: PNG im Format 3:4 als Platzhalter.
+   Längen in Word: 1 cm = 567 Einheiten (Zwanzigstelpunkt), Bilder in EMU (635 je Einheit). */
+function planWord({ titel, raum, sitze, namen, gedreht, mass, bild }) {
+  const { spalten, plaetze } = raum, B = 15704, H = 10772, rand = 60, abstand = 110;
+  // ganz leere Reihen hinten weglassen, dann werden die Fotos größer
+  const reihen = Math.floor(Math.max(0, sitze.findLastIndex(Boolean)) / spalten) + 1;
+  const x = t => String(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const anteil = Array.from({ length: spalten }, (_, s) => plaetze.some((p, i) => p && i % spalten === s) ? 1 : .4);
+  const eins = Math.min(2600, Math.floor(B / anteil.reduce((m, n) => m + n, 0))), breiten = anteil.map(a => Math.floor(a * eins)), innen = eins - 2 * rand;
+  // eine gemeinsame Schriftgröße, bei der das längste Wort in seinen Platz passt
+  const texte = sitze.filter(Boolean).map(id => namen.get(id) ?? "?"), wort = Math.max(1, ...texte.flatMap(t => t.split(/\s+|(?<=-)/)).map(mass));
+  const pt = Math.max(6, Math.min(13, Math.floor(innen / 20 / wort * .92 * 2) / 2));
+  const zeilen = Math.min(3, Math.max(1, ...texte.map(t => Math.ceil(mass(t) * pt * 20 / innen / .92)))), nameH = Math.ceil(zeilen * pt * 24 + 60);
+  const fotoH = Math.max(400, Math.floor(Math.min((H - 1500) / reihen - nameH - abstand - 60, innen * 4 / 3))), fotoB = Math.floor(fotoH * .75);
+  let nr = 0;
+  const foto = () => {
+    const id = ++nr, g = `cx="${fotoB * 635}" cy="${fotoH * 635}"`;
+    return `<w:sdt><w:sdtPr><w:alias w:val="Foto"/><w:id w:val="${1000 + id}"/><w:showingPlcHdr/><w:picture/></w:sdtPr><w:sdtContent><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${g}/><wp:docPr id="${id}" name="Foto ${id}" descr="Platzhalter für ein Foto"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="Foto ${id}"/><pic:cNvPicPr><a:picLocks noChangeAspect="1"/></pic:cNvPicPr></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${g}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:sdtContent></w:sdt>`;
+  };
+  const absatz = (inhalt, art = "") => `<w:p><w:pPr>${art}<w:jc w:val="center"/></w:pPr>${inhalt}</w:p>`, text = (t, gr, fett) => `<w:r><w:rPr>${fett ? "<w:b/>" : ""}<w:sz w:val="${gr * 2}"/></w:rPr><w:t xml:space="preserve">${x(t)}</w:t></w:r>`;
+  const zelle = (s, seiten, linie, inhalt, unten) => `<w:tc><w:tcPr><w:tcW w:w="${breiten[s]}" w:type="dxa"/>${linie ? `<w:tcBorders>${["top", "left", "bottom", "right"].filter(k => seiten.includes(k)).map(k => `<w:${k} w:val="${linie}" w:sz="6" w:space="0" w:color="${linie === "single" ? "404040" : "A0A0A0"}"/>`).join("")}</w:tcBorders>` : ""}<w:vAlign w:val="${unten ? "center" : "bottom"}"/></w:tcPr>${inhalt}</w:tc>`;
+  const zeile = (hoehe, regel, zellen) => `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="${hoehe}" w:hRule="${regel}"/></w:trPr>${zellen}</w:tr>`;
+  const winzig = `<w:p><w:pPr><w:spacing w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>`;
+  const spaltenFolge = [...Array(spalten).keys()], reihenFolge = [...Array(reihen).keys()];
+  if (gedreht) { spaltenFolge.reverse(); reihenFolge.reverse(); }
+  const tabelle = reihenFolge.map((r, n) => {
+    const je = f => spaltenFolge.map(s => { const i = r * spalten + s; return f(s, plaetze[i], plaetze[i] ? sitze[i] : null); }).join("");
+    return zeile(fotoH + 60, "atLeast", je((s, p, id) => zelle(s, ["top", "left", "right"], p && (id ? "single" : "dashed"), id ? absatz(foto()) : winzig)))
+      + zeile(nameH, "atLeast", je((s, p, id) => zelle(s, ["left", "bottom", "right"], p && (id ? "single" : "dashed"), id ? absatz(text(namen.get(id) ?? "?", pt, true)) : winzig, true)))
+      + (n < reihen - 1 ? zeile(abstand, "exact", spaltenFolge.map(s => zelle(s, [], "", winzig)).join("")) : "");
+  }).join("");
+  const seite = ["top", "left", "bottom", "right"].map(k => `<w:${k} w:val="single" w:sz="8" w:space="3" w:color="404040"/>`).join("");
+  const tafel = absatz(text("Tafel", 12), `<w:pBdr>${seite}</w:pBdr><w:spacing w:before="${gedreht ? 200 : 60}" w:after="${gedreht ? 0 : 200}"/><w:ind w:left="4800" w:right="4800"/>`);
+  const tab = `<w:tbl><w:tblPr><w:tblW w:w="${breiten.reduce((m, n) => m + n, 0)}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="${rand}" w:type="dxa"/><w:right w:w="${rand}" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${spaltenFolge.map(s => `<w:gridCol w:w="${breiten[s]}"/>`).join("")}</w:tblGrid>${tabelle}</w:tbl>`;
+  const kopf = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`, ns = "http://schemas.openxmlformats.org/", W = `xmlns:w="${ns}wordprocessingml/2006/main"`, rel = `${ns}officeDocument/2006/relationships`, art = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
+  return zipDatei([
+    ["[Content_Types].xml", `${kopf}<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="${art}document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${art}styles+xml"/><Override PartName="/word/settings.xml" ContentType="${art}settings+xml"/></Types>`],
+    ["_rels/.rels", `${kopf}<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="word/document.xml"/></Relationships>`],
+    ["word/document.xml", `${kopf}<w:document ${W} xmlns:r="${rel}" xmlns:wp="${ns}drawingml/2006/wordprocessingDrawing" xmlns:a="${ns}drawingml/2006/main" xmlns:pic="${ns}drawingml/2006/picture"><w:body><w:p><w:pPr><w:spacing w:after="80"/></w:pPr>${text(titel, 15, true)}</w:p>${gedreht ? tab + tafel : tafel + tab + winzig}<w:sectPr><w:pgSz w:w="16838" w:h="11906" w:orient="landscape"/><w:pgMar w:top="567" w:right="567" w:bottom="567" w:left="567" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:body></w:document>`],
+    ["word/_rels/document.xml.rels", `${kopf}<Relationships xmlns="${ns}package/2006/relationships"><Relationship Id="rId1" Type="${rel}/image" Target="media/foto.png"/><Relationship Id="rId2" Type="${rel}/styles" Target="styles.xml"/><Relationship Id="rId3" Type="${rel}/settings" Target="settings.xml"/></Relationships>`],
+    ["word/styles.xml", `${kopf}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`],
+    ["word/settings.xml", `${kopf}<w:settings ${W}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`],
+    ["word/media/foto.png", bild],
+  ]);
+}
 </script>
 
 <script>
@@ -517,7 +583,7 @@ function planSeite(k) {
   ${ohne.length ? `<div class="chips">${ohne.map(s => `<button class="chip ${wahl === "s" + s.id ? "gewaehlt" : ""}" data-akt="platz" data-w="s${s.id}">${esc(name(s.id))}</button>`).join("")}</div>` : ""}</div>
   <div class="nichtdrucken">${zu ? "" : `<details><summary>Details${fehl.length ? ` (${fehl.length})` : ""}</summary>${fehl.length ? `<ul>${fehl.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p>Keine Auffälligkeiten.</p>`}</details>`}
   ${zu ? "" : `<p class="leise">${ohne.length ? "Tippe auf einen Namen und dann auf seinen Platz." : "Zum Tauschen nacheinander auf zwei Plätze tippen."}</p>`}
-  <div class="zeile"><button data-akt="drehen">${D.gedreht ? "Tafel nach oben" : "Tafel nach unten"}</button>${zu ? "" : `<button data-akt="drucken">Drucken</button>`}${entwurf ? "" : `<button class="still" data-akt="planWeg">Diese Sitzordnung löschen</button>`}</div></div>`;
+  <div class="zeile"><button data-akt="drehen">${D.gedreht ? "Tafel nach oben" : "Tafel nach unten"}</button>${zu ? "" : `<button data-akt="drucken">Drucken</button><button data-akt="word">Word-Datei mit Fotofeldern</button>`}${entwurf ? "" : `<button class="still" data-akt="planWeg">Diese Sitzordnung löschen</button>`}</div></div>`;
 }
 
 const sortiert = k => alphabetisch(k.schueler);
@@ -566,6 +632,8 @@ async function gibDatei(f) { // auf Tablets über das Teilen-Menü, sonst als Do
 
 const planTitel = (k, { plan, entwurf }) => `${k.name}: ${entwurf ? "Neue Auslosung" : plan.start ? "Ausgangsordnung" : "Sitzordnung vom " + datum(plan.datum)}`;
 
+const planDateiname = (k, a, endung) => `Sitzplan_${k.name}_${new Date(a.plan.datum).toLocaleDateString("sv-SE")}.${endung}`.replace(/[\\/:*?"<>|\s]+/g, "-");
+
 function planBild(k, a) { // A4 quer mit 200 dpi, Anordnung wie auf dem Bildschirm
   const { raum, sitze } = a.plan, { reihen, spalten, plaetze } = raum, namen = kurznamen(k.schueler), kb = klassenBreite(namen);
   const c = document.createElement("canvas"), W = c.width = 2339, H = c.height = 1654, x = c.getContext("2d"), rand = 120, fuge = 18;
@@ -607,8 +675,19 @@ function planPdf() { // kleinste gültige PDF-Datei: eine Seite A4 quer mit dem 
     `<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>stream\n${jpg}\nendstream`];
   let t = "%PDF-1.4\n"; const orte = teile.map((x, i) => { const o = t.length; t += `${i + 1} 0 obj\n${x}\nendobj\n`; return o; }), xref = t.length;
   t += `xref\n0 6\n0000000000 65535 f \n${orte.map(o => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${xref}\n%%EOF`;
-  const name = `Sitzplan_${k.name}_${new Date(a.plan.datum).toLocaleDateString("sv-SE")}.pdf`.replace(/[\\/:*?"<>|\s]+/g, "-");
-  return new File([Uint8Array.from(t, z => z.charCodeAt(0))], name, { type: "application/pdf" });
+  return new File([Uint8Array.from(t, z => z.charCodeAt(0))], planDateiname(k, a, "pdf"), { type: "application/pdf" });
+}
+
+function platzhalterBild() { // graue Figur, 3:4
+  const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = 300; c.height = 400;
+  x.fillStyle = "#e9eceb"; x.fillRect(0, 0, 300, 400); x.fillStyle = "#b9c1be";
+  x.beginPath(); x.arc(150, 150, 62, 0, 7); x.fill(); x.beginPath(); x.ellipse(150, 400, 118, 150, 0, 0, 7); x.fill();
+  return Uint8Array.from(atob(c.toDataURL("image/png").split(",")[1]), z => z.charCodeAt(0));
+}
+function wordDatei() {
+  const k = K(), a = aktuell(); stift.font = "bold 100px Arial, Helvetica, sans-serif";
+  const b = planWord({ titel: planTitel(k, a), raum: a.plan.raum, sitze: a.plan.sitze, namen: kurznamen(k.schueler), gedreht: D.gedreht, mass: t => stift.measureText(t).width / 100, bild: platzhalterBild() });
+  return new File([b], planDateiname(k, a, "docx"), { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
 }
 
 /* ---------- Aktionen ---------- */
@@ -690,6 +769,10 @@ const A = {
     const apple = navigator.maxTouchPoints > 1 && /Mac|iPad|iPhone/.test(navigator.userAgent);
     if (apple && (navigator.standalone || !/Safari\//.test(navigator.userAgent))) await gibDatei(planPdf());
     else window.print();
+  },
+  async word() {
+    if (!await frage("Word-Datei mit Fotofeldern", `<p>Jeder Platz bekommt ein Feld für ein Foto, der Name steht darunter. Tippe in Word auf ein Feld und wähle das Foto aus.</p><p>Die Fotos fügst du nur in Word ein, diese App sieht sie nicht. Bewahre die Datei dort auf, wo Schülerdaten liegen dürfen.</p>`, [["Abbrechen", ""], ["Datei erstellen", "ok"]])) return;
+    await gibDatei(wordDatei());
   },
   buehne() { oeffneBuehne(); },
 

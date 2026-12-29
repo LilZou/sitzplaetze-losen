@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../sitzplaetze.html", import.meta.url), "utf8");
 const kern = html.match(/<script id="kern">([\s\S]*?)<\/script>/)[1];
-const { verlose, verletzungen, kurznamen, leseName, leseTabelle, leseCsv, aufdeckFolge, ganzHinten, alphabetischeSitze } =
-  new Function(kern + ";return {verlose,verletzungen,kurznamen,leseName,leseTabelle,leseCsv,aufdeckFolge,ganzHinten,alphabetischeSitze}")();
+const { verlose, verletzungen, kurznamen, leseName, leseTabelle, leseCsv, aufdeckFolge, ganzHinten, alphabetischeSitze, planWord } =
+  new Function(kern + ";return {verlose,verletzungen,kurznamen,leseName,leseTabelle,leseCsv,aufdeckFolge,ganzHinten,alphabetischeSitze,planWord}")();
 
 const raum = z => ({ reihen: z.length, spalten: z[0].length, plaetze: [...z.join("")].map(c => c === "x") });
 const gang = raum(Array(4).fill("xxxx.xxxx"));
@@ -78,4 +78,14 @@ test("CSV wie aus der Schulkonsole", () => {
 test("Ausgangsordnung: alphabetisch ab vorne rechts aus Lehrersicht", () => {
   const s = ["Zahn", "Özer", "Adam", "Otto"].map(n => ({ id: n, vorname: "X", nachname: n }));
   assert.deepEqual(alphabetischeSitze(raum(["x.x", "x.x"]), s), ["Adam", null, "Otto", "Özer", null, "Zahn"]);
+});
+
+test("Word-Datei: gültiges Archiv, ein Fotofeld je Person, Namen sicher eingesetzt, gedreht gespiegelt", () => {
+  const r = raum(["xx.x", "xx.x"]), sitze = ["a", "b", null, "c", null, null, null, "d"], namen = new Map([["a", "Anna <1> & \"x\""], ["b", "Ben"], ["c", "Cem"], ["d", "Jörg-Ünal"]]);
+  const lies = gedreht => { const b = Buffer.from(planWord({ titel: "9b", raum: r, sitze, namen, gedreht, mass: t => t.length * .6, bild: new Uint8Array([1, 2, 3]) })), i = b.readUInt32LE(b.lastIndexOf("word/document.xml") - 4) + 30; assert.equal(b.readUInt32LE(0), 0x04034b50); assert.equal(b.readUInt16LE(b.length - 12), 7); return b.toString("utf8", i + 17, i + 17 + b.readUInt32LE(i - 12)); };
+  const x = lies(false), y = lies(true);
+  assert.equal(x.match(/<w:picture\/>/g).length, 4); assert.ok(x.includes("Anna &#60;1&#62; &#38; &#34;x&#34;")); assert.ok(x.endsWith("</w:document>"));
+  sitze.splice(4, 4, null, null, null, null); assert.equal(lies(false).match(/<w:trHeight/g).length, 2); sitze[7] = "d"; // leere Reihe hinten fällt weg
+  const ort = (t, ...n) => n.map(m => t.indexOf(">" + m)); let o = ort(x, "Tafel", "Anna", "Ben", "Cem", "Jörg"); assert.deepEqual(o, [...o].sort((a, b) => a - b));
+  o = ort(y, "Jörg", "Cem", "Ben", "Anna", "Tafel"); assert.ok(o[0] > 0); assert.deepEqual(o, [...o].sort((a, b) => a - b));
 });

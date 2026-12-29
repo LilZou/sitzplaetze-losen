@@ -4,6 +4,7 @@ Sitzplaetze_*.json
 *.xls
 *.csv
 *.pdf
+*.docx
 
 # Bildschirmfotos zeigen oft echte Namen
 *.png
