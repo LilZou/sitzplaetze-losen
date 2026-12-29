@@ -120,8 +120,10 @@ dialog::backdrop{background:rgb(18 51 43/.55)}
 dialog label{display:block;margin-bottom:14px}
 dialog input,dialog select{display:block;width:100%;margin-top:4px}
 dialog .zeile{justify-content:flex-end}
-@media (max-width:640px){main{padding:12px}nav{margin:0;width:100%;order:1}#thema{margin-left:auto}nav button{flex:1;padding:0 6px}.gitter{gap:4px}}
+footer{max-width:1180px;margin:0 auto;padding:8px 20px max(20px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:4px 18px;color:var(--leise);font-size:15px}footer a{color:inherit}
+@media (max-width:640px){main{padding:12px}footer{padding-inline:12px}nav{margin:0;width:100%;order:1}#thema{margin-left:auto}nav button{flex:1;padding:0 6px}.gitter{gap:4px}}
 @media print{
+  footer{display:none!important}
   header,.nichtdrucken,#warnung,.chips{display:none!important}
   body{background:#fff}main{padding:0;max-width:none}.kasten{border:0;padding:0}
   .tafel{background:none;color:#000;border:1px solid #000}
@@ -142,6 +144,7 @@ dialog .zeile{justify-content:flex-end}
   <button id="thema" role="switch" aria-label="Dunkle Oberfläche"><svg class="sonne" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.8" fill="currentColor"/><path d="M19.6 12.0L22.4 12.0M17.4 17.4L19.4 19.4M12.0 19.6L12.0 22.4M6.6 17.4L4.6 19.4M4.4 12.0L1.6 12.0M6.6 6.6L4.6 4.6M12.0 4.4L12.0 1.6M17.4 6.6L19.4 4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><svg class="mond" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.6 8.6 0 0 1 9.4 4 8.6 8.6 0 1 0 20 14.6Z" fill="currentColor"/></svg></button>
 </header>
 <main id="inhalt"></main>
+<footer><span>© 2026 Patrick Hetzel</span> <a href="https://maphinf.de">MaPhInf</a> <a href="https://maphinf.de/impressum.html">Impressum</a> <a href="https://maphinf.de/datenschutz.html">Datenschutz</a></footer>
 <section id="buehne" hidden aria-label="Plätze aufdecken"></section>
 <dialog id="dialog"></dialog>
 
@@ -551,7 +554,7 @@ const datenSeite = () => `<div class="kasten"><h2>Sicherung</h2>
   <p>Alle Klassen, Räume und Sitzordnungen liegen nur auf diesem Gerät. Der Browser kann sie löschen, zum Beispiel beim Leeren der Websitedaten. Lege deshalb nach dem Losen eine Sicherung an.</p>
   <p>Die Datei enthält alle Namen und Einstellungen deiner Klassen. Bewahre sie nur dort auf, wo Schülerdaten liegen dürfen.</p>
   <div class="zeile"><button class="haupt" data-akt="sichern">Sicherung speichern</button><button data-akt="laden">Sicherung laden</button></div></div>
-  <p class="leise">© 2026 Patrick Hetzel. Freie Software unter der <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL</a>, Version 3 oder neuer, ohne jede Gewährleistung. <a href="https://github.com/LilZou/sitzplaetze-losen" target="_blank" rel="noopener">Quellcode</a></p>`;
+  <p class="leise">Freie Software unter der <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank" rel="noopener">GNU GPL</a>, Version 3 oder neuer, ohne jede Gewährleistung. <a href="https://github.com/LilZou/sitzplaetze-losen" target="_blank" rel="noopener">Quellcode</a></p>`;
 
 /* ---------- Dateien ausgeben ---------- */
 async function gibDatei(f) { // auf Tablets über das Teilen-Menü, sonst als Download
