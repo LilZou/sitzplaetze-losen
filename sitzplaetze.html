@@ -77,10 +77,18 @@ ul{padding-left:20px;margin:6px 0}
 .platz.frei{background:transparent;border-style:dashed}
 .platz.gewaehlt,.chip.gewaehlt{background:var(--gelb);border-color:var(--tinte);color:#17302a}
 .platz.zu span{color:var(--leise)}
+[data-akt=platz]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.platz[data-akt]:not(.frei):not(:disabled),.chip{cursor:grab}
+.chip{touch-action:none}
+.schwebt{position:fixed;z-index:4;margin:0;pointer-events:none;box-shadow:0 8px 22px rgb(0 0 0/.28);border-color:var(--tinte)}
+.gezogen{opacity:.35}
+.zieht,.zieht *{cursor:grabbing!important}
+.ziel{outline:3px solid var(--gelb);outline-offset:1px;border-color:var(--tinte)}
 .luecke{min-height:14px}
 .editor .luecke{min-height:58px;border:1px dashed var(--linie);background:none;border-radius:8px;padding:0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .chip{border-radius:22px}
+.finger{display:none}@media (pointer:coarse){.finger{display:inline}}
 
 .liste{list-style:none;padding:0;margin:0}
 .zeile+.liste{margin-top:14px}
@@ -284,6 +292,16 @@ const alphabetisch = schueler => [...schueler].sort((a, b) =>
 function alphabetischeSitze(raum, schueler) {
   const s = alphabetisch(schueler); let n = 0;
   return raum.plaetze.map(p => p && n < s.length ? s[n++].id : null);
+}
+
+/* Namen versetzen. von: "p3" (Platz 3) oder "sID" (Name ohne Platz), nach: "p5" oder "weg".
+   Sitzt dort schon jemand, tauschen beide; kommt der Name von unten, steht der andere danach ohne Platz da. */
+function versetze(sitze, von, nach) {
+  const s = [...sitze], i = +von.slice(1), j = +nach.slice(1);
+  if (nach === "weg") { if (von[0] === "p") s[i] = null; }
+  else if (von[0] === "p") [s[i], s[j]] = [s[j], s[i]];
+  else s[j] = von.slice(1);
+  return s;
 }
 
 /* Reihenfolge fürs Aufdecken: letzte Reihe zuerst, innerhalb der Reihe zufällig */
@@ -582,7 +600,7 @@ function planSeite(k) {
   ${raumHtml(g)}
   ${ohne.length ? `<div class="chips">${ohne.map(s => `<button class="chip ${wahl === "s" + s.id ? "gewaehlt" : ""}" data-akt="platz" data-w="s${s.id}">${esc(name(s.id))}</button>`).join("")}</div>` : ""}</div>
   <div class="nichtdrucken">${zu ? "" : `<details><summary>Details${fehl.length ? ` (${fehl.length})` : ""}</summary>${fehl.length ? `<ul>${fehl.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : `<p>Keine Auffälligkeiten.</p>`}</details>`}
-  ${zu ? "" : `<p class="leise">${ohne.length ? "Tippe auf einen Namen und dann auf seinen Platz." : "Zum Tauschen nacheinander auf zwei Plätze tippen."}</p>`}
+  ${zu ? "" : `<p class="leise">${ohne.length ? "Ziehe die Namen auf ihre Plätze, oder tippe erst auf einen Namen und dann auf seinen Platz." : "Zum Tauschen einen Namen auf einen anderen Platz ziehen oder nacheinander auf zwei Plätze tippen."}<span class="finger"> Mit dem Finger hältst du einen gesetzten Namen vor dem Ziehen kurz gedrückt.</span></p>`}
   <div class="zeile"><button data-akt="drehen">${D.gedreht ? "Tafel nach oben" : "Tafel nach unten"}</button>${zu ? "" : `<button data-akt="drucken">Drucken</button><button data-akt="word">Word-Datei mit Fotofeldern</button>`}${entwurf ? "" : `<button class="still" data-akt="planWeg">Diese Sitzordnung löschen</button>`}</div></div>`;
 }
 
@@ -756,11 +774,10 @@ const A = {
   async planWeg() { const a = aktuell(); if (await sicher("Sitzordnung löschen?", a.plan.start ? "Die Ausgangsordnung wird gelöscht." : `Die Sitzordnung vom ${datum(a.plan.datum)} wird gelöscht.`, "Löschen")) { K().plaene.splice(a.i, 1); zeige = null; wahl = null; } },
   platz(w) {
     if (wahl === null) { if (w[0] === "s" || aktuell().plan.sitze[+w.slice(1)]) wahl = w; return; }
-    const s = aktuell().plan.sitze, v = wahl; wahl = null;
+    const { sitze: s } = aktuell().plan, v = wahl; wahl = null;
     if (v === w) return;
     if (v[0] === "s" && w[0] === "s") { wahl = w; return; }
-    if (v[0] === "p" && w[0] === "p") { const i = +v.slice(1), j = +w.slice(1); [s[i], s[j]] = [s[j], s[i]]; }
-    else { const [p, x] = v[0] === "p" ? [v, w] : [w, v]; s[+p.slice(1)] = x.slice(1); }
+    aktuell().plan.sitze = w[0] === "s" ? versetze(s, w, v) : versetze(s, v, w);
   },
   drehen() { D.gedreht = !D.gedreht; },
   async drucken() {
@@ -817,6 +834,54 @@ document.addEventListener("change", e => {
   if ($("#mehr")) mehrOffen = $("#mehr").open && el.dataset.ein !== "klasse";
   EIN[el.dataset.ein](el); speichere(); if (el.dataset.ein !== "brille") zeichne();
 });
+
+/* ---------- Namen ziehen ----------
+   Maus und Stift: sofort. Finger: Namen ohne Platz sofort, gesetzte Namen nach kurzem Halten, damit Scrollen über den Plan nichts vertauscht. */
+let zug = null; // {knopf, von, finger, x, y, bild, ziel, uhr, id}
+const HALTEN = 220;
+function hebe() {
+  const { knopf, x, y } = zug, k = knopf.getBoundingClientRect(), bild = knopf.cloneNode(true);
+  clearTimeout(zug.uhr); bild.classList.remove("gewaehlt");
+  bild.removeAttribute("data-akt"); bild.removeAttribute("data-w"); bild.setAttribute("aria-hidden", "true"); bild.classList.add("schwebt");
+  bild.style.cssText = `width:${k.width}px;height:${k.height}px;left:${k.left}px;top:${k.top}px`;
+  document.body.append(bild); knopf.classList.add("gezogen"); document.documentElement.classList.add("zieht");
+  Object.assign(zug, { bild, x0: x, y0: y }); folge(); requestAnimationFrame(rolle);
+}
+function folge() {
+  const { bild, x, y, x0, y0, knopf } = zug; if (Math.hypot(x - x0, y - y0) > 6) zug.bewegt = true; bild.style.transform = `translate(${x - x0}px,${y - y0}px) scale(1.06)`;
+  const el = document.elementFromPoint(x, y), z = el?.closest(".platz[data-w]") ?? (zug.von[0] === "p" ? el?.closest(".chips") : null), ziel = z === knopf ? null : z;
+  if (ziel !== zug.ziel) { zug.ziel?.classList.remove("ziel"); ziel?.classList.add("ziel"); zug.ziel = ziel; }
+}
+/* Am oberen und unteren Rand rollt die Seite mit */
+function rolle() {
+  if (!zug?.bild) return; const rand = 60, v = zug.y < rand ? zug.y - rand : zug.y > innerHeight - rand ? zug.y - innerHeight + rand : 0;
+  if (v) { scrollBy(0, v / 5); folge(); } requestAnimationFrame(rolle);
+}
+function beende(ablegen) {
+  if (!zug) return; const { bild, ziel, von, knopf, uhr, bewegt } = zug; clearTimeout(uhr); zug = null; if (!bild) return;
+  bild.remove(); knopf.classList.remove("gezogen"); ziel?.classList.remove("ziel"); document.documentElement.classList.remove("zieht"); if (bewegt) gezogen = performance.now(); // sonst war es nur ein langes Tippen
+  if (ablegen && ziel) { wahl = null; const p = aktuell().plan; p.sitze = versetze(p.sitze, von, ziel.dataset.w ?? "weg"); speichere(); zeichne(); }
+}
+let gezogen = -1e9, abgebrochen = false;
+document.addEventListener("pointerdown", e => {
+  if (zug) return beende(false);
+  const knopf = e.target.closest("button[data-akt=platz]:not(.frei):not(:disabled)"); if (!knopf || !e.isPrimary || e.button) return;
+  const finger = e.pointerType === "touch"; zug = { knopf, von: knopf.dataset.w, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, id: e.pointerId, halten: finger && knopf.dataset.w[0] === "p" };
+  if (zug.halten) zug.uhr = setTimeout(hebe, HALTEN);
+  try { knopf.setPointerCapture(e.pointerId); } catch {}
+});
+document.addEventListener("pointermove", e => {
+  if (!zug || e.pointerId !== zug.id) return; zug.x = e.clientX; zug.y = e.clientY;
+  if (zug.bild) return folge();
+  if (Math.hypot(zug.x - zug.x0, zug.y - zug.y0) > (zug.halten ? 10 : 6)) zug.halten ? beende(false) : hebe();
+});
+document.addEventListener("pointerup", e => { if (e.pointerId === zug?.id) beende(true); else if (abgebrochen) gezogen = performance.now(); abgebrochen = false; });
+document.addEventListener("pointercancel", e => { if (e.pointerId === zug?.id) beende(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && zug?.bild) { beende(false); abgebrochen = true; } });
+document.addEventListener("touchmove", e => { if (zug?.bild) e.preventDefault(); }, { passive: false });
+document.addEventListener("contextmenu", e => { if (zug?.bild) e.preventDefault(); });
+/* Der Klick, den manche Browser nach dem Loslassen melden, soll nichts auswählen */
+document.addEventListener("click", e => { if (performance.now() - gezogen < 60) { e.stopPropagation(); e.preventDefault(); } }, true);
 
 /* ---------- Aufdecken als Event ---------- */
 let B = null; // {laeuft, auto, uhr, warte}

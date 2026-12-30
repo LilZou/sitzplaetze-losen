@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const html = readFileSync(new URL("../sitzplaetze.html", import.meta.url), "utf8");
 const kern = html.match(/<script id="kern">([\s\S]*?)<\/script>/)[1];
-const { verlose, verletzungen, kurznamen, leseName, leseTabelle, leseCsv, aufdeckFolge, ganzHinten, alphabetischeSitze, planWord } =
-  new Function(kern + ";return {verlose,verletzungen,kurznamen,leseName,leseTabelle,leseCsv,aufdeckFolge,ganzHinten,alphabetischeSitze,planWord}")();
+const { verlose, verletzungen, kurznamen, leseName, leseTabelle, leseCsv, aufdeckFolge, ganzHinten, alphabetischeSitze, planWord, versetze } =
+  new Function(kern + ";return {verlose,verletzungen,kurznamen,leseName,leseTabelle,leseCsv,aufdeckFolge,ganzHinten,alphabetischeSitze,planWord,versetze}")();
 
 const raum = z => ({ reihen: z.length, spalten: z[0].length, plaetze: [...z.join("")].map(c => c === "x") });
 const gang = raum(Array(4).fill("xxxx.xxxx"));
@@ -88,4 +88,15 @@ test("Word-Datei: gültiges Archiv, ein Fotofeld je Person, Namen sicher eingese
   sitze.splice(4, 4, null, null, null, null); assert.equal(lies(false).match(/<w:trHeight/g).length, 2); sitze[7] = "d"; // leere Reihe hinten fällt weg
   const ort = (t, ...n) => n.map(m => t.indexOf(">" + m)); let o = ort(x, "Tafel", "Anna", "Ben", "Cem", "Jörg"); assert.deepEqual(o, [...o].sort((a, b) => a - b));
   o = ort(y, "Jörg", "Cem", "Ben", "Anna", "Tafel"); assert.ok(o[0] > 0); assert.deepEqual(o, [...o].sort((a, b) => a - b));
+});
+
+test("Namen versetzen: setzen, tauschen, verdrängen, wegnehmen", () => {
+  const s = ["a", "b", null];
+  assert.deepEqual(versetze(s, "sc", "p2"), ["a", "b", "c"]);
+  assert.deepEqual(versetze(s, "p0", "p1"), ["b", "a", null]);
+  assert.deepEqual(versetze(s, "p0", "p2"), [null, "b", "a"]);
+  assert.deepEqual(versetze(s, "sc", "p0"), ["c", "b", null]);
+  assert.deepEqual(versetze(s, "p1", "weg"), ["a", null, null]);
+  assert.deepEqual(versetze(s, "sc", "weg"), s);
+  assert.deepEqual(s, ["a", "b", null]);
 });
