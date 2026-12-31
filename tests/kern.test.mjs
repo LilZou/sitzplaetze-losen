@@ -100,3 +100,4 @@ test("Namen versetzen: setzen, tauschen, verdrängen, wegnehmen", () => {
   assert.deepEqual(versetze(s, "sc", "weg"), s);
   assert.deepEqual(s, ["a", "b", null]);
 });
+test('Version steht genau einmal als Datum in der Fußzeile', () => assert.equal(html.match(/<span class="version">Version \d\d\.\d\d\.\d{4}(-\d+)?<\/span>/g)?.length, 1));
